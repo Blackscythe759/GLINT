@@ -1007,9 +1007,24 @@ export default function App() {
       try {
         const pulled = await cloud.pullSave(playerName);
         if (cancelled) return;
-        if (pulled.status === 'ok' && pulled.save) {
-          applyCloudSave(pulled.save);
+        if (pulled.status === 'ok') {
+          if (pulled.save) applyCloudSave(pulled.save);
           setCloudState('online');
+          // Keep the shared board in sync with the best known floor.
+          const cloudFloor = typeof pulled.floor === 'number' ? pulled.floor : 0;
+          const localBestFloor = Math.max(
+            store.loadSettings().bestFloor || 0,
+            store.loadProfile().clearedFloors.length
+              ? Math.max(...store.loadProfile().clearedFloors)
+              : 0,
+            store.loadClears().find((e) => e.id === store.nameKey(playerName))?.floor ?? 0,
+          );
+          const targetFloor = Math.max(cloudFloor, localBestFloor);
+          if (targetFloor > 0) {
+            const rec = store.recordClear(playerName, targetFloor);
+            if (rec.entry) setClears((prev) => mergeClearLists(prev, [rec.entry as ClearEntry]));
+            void syncClear(playerName, targetFloor);
+          }
         }
       } catch {
         /* offline */
@@ -1073,11 +1088,30 @@ export default function App() {
         if (status === 'ok') {
           setCloudState('online');
           // Pull any cloud save already stored for this name (cross-device).
+          let cloudFloor = 0;
           try {
             const pulled = await cloud.pullSave(clean);
-            if (pulled.status === 'ok') applyCloudSave(pulled.save);
+            if (pulled.status === 'ok') {
+              applyCloudSave(pulled.save);
+              if (typeof pulled.floor === 'number') cloudFloor = pulled.floor;
+            }
           } catch {
             /* ignore */
+          }
+          // Backfill the shared board with the best floor this device already
+          // cleared (possibly before the name was set) so it is not lost.
+          const localBestFloor = Math.max(
+            store.loadSettings().bestFloor || 0,
+            store.loadProfile().clearedFloors.length
+              ? Math.max(...store.loadProfile().clearedFloors)
+              : 0,
+            store.loadClears().find((e) => e.id === store.nameKey(clean))?.floor ?? 0,
+          );
+          const targetFloor = Math.max(localBestFloor, cloudFloor);
+          if (targetFloor > 0) {
+            const rec = store.recordClear(clean, targetFloor);
+            if (rec.entry) setClears((prev) => mergeClearLists(prev, [rec.entry as ClearEntry]));
+            void syncClear(clean, targetFloor);
           }
           void pushSaveNow(clean);
         } else if (status === 'auth') {
@@ -1377,6 +1411,17 @@ export default function App() {
       setPlayerName(clean);
       store.saveSettings({ ...store.loadSettings(), name: clean, named: true });
       applyCloudSave(res.save);
+      const targetFloor = Math.max(
+        typeof res.floor === 'number' ? res.floor : 0,
+        store.loadSettings().bestFloor || 0,
+        store.loadProfile().clearedFloors.length ? Math.max(...store.loadProfile().clearedFloors) : 0,
+        store.loadClears().find((e) => e.id === store.nameKey(clean))?.floor ?? 0,
+      );
+      if (targetFloor > 0) {
+        const rec = store.recordClear(clean, targetFloor);
+        if (rec.entry) setClears((prev) => mergeClearLists(prev, [rec.entry as ClearEntry]));
+        void syncClear(clean, targetFloor);
+      }
       void pushSaveNow(clean);
       void refreshBoard();
       setLinkInput('');

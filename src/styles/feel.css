@@ -1,0 +1,250 @@
+/* ------------------------------------------------------------------ how-to-play guide */
+
+.panel.guide-panel {
+  width: min(740px, 100%);
+  max-height: calc(100vh - 28px);
+  overflow-y: auto;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.guide-title {
+  margin: 0;
+  text-align: center;
+  font-size: clamp(18px, 4vw, 24px);
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: #fff;
+}
+
+.guide-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.guide-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 250px;
+}
+
+.guide-page p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #e4e1ff;
+}
+
+.guide-page ul {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 13.5px;
+  line-height: 1.42;
+  color: #e4e1ff;
+}
+
+.guide-page li b {
+  color: #ffe2a6;
+  font-weight: 800;
+}
+
+.guide-sub {
+  margin: 4px 0 0;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: #b9adff;
+}
+
+.guide-table {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 6px 10px;
+}
+
+.guide-table .k {
+  align-self: center;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #ffb84d;
+}
+
+.guide-table .v {
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: rgba(22, 19, 64, 0.72);
+  border: 1px solid rgba(143, 123, 255, 0.28);
+  font-size: 13px;
+  font-weight: 600;
+  color: #eceaff;
+}
+
+.guide-note {
+  margin: 0;
+  font-size: 12px;
+  color: #9ff7e8;
+}
+
+.guide-foot {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.guide-foot .keys {
+  text-align: left;
+}
+
+.identity-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(30, 26, 84, 0.55);
+  border: 1px solid rgba(143, 123, 255, 0.32);
+}
+
+.identity-box label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: #cfc9ff;
+}
+
+.identity-box .name-input {
+  min-height: 40px;
+}
+
+.identity-hint {
+  font-size: 10.5px;
+  line-height: 1.5;
+  letter-spacing: 0.05em;
+  color: var(--dim);
+}
+
+.identity-hint.error {
+  color: #ff9b8a;
+  font-weight: 700;
+}
+
+.guide-tip {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 11px;
+  background: rgba(16, 36, 58, 0.7);
+  border: 1px solid rgba(111, 247, 224, 0.4);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #d8fff8;
+}
+
+.guide-tip b {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #6ff7e0;
+  color: #05161a;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+}
+
+/* ------------------------------------------------------------------ boss defeat card */
+
+.boss-clear {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 12px 10px;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--boss-col) 34%, transparent), rgba(10, 9, 30, 0.2) 70%);
+  border: 1px solid color-mix(in srgb, var(--boss-col) 70%, transparent);
+  box-shadow: 0 0 34px color-mix(in srgb, var(--boss-col) 40%, transparent);
+  animation: boss-clear-in 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.boss-clear-tag {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  color: var(--boss-col);
+}
+
+.boss-clear-title {
+  margin: 0;
+  line-height: 1.12;
+  font-size: clamp(20px, 4.2vw, 28px);
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-align: center;
+  color: #fff;
+  text-shadow: 0 0 22px var(--boss-col);
+}
+
+.boss-clear-sub {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: #e6e1ff;
+}
+
+@keyframes boss-clear-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8) translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ------------------------------------------------------------------ boss bar: final push */
+
+.boss-bar.final {
+  border-color: #ff4d6d;
+  animation: boss-final 0.55s ease-in-out infinite;
+}
+
+.boss-bar.final .boss-bar-track i {
+  background: linear-gradient(90deg, #ff4d6d, #ffd166);
+  box-shadow: 0 0 16px #ff4d6d;
+}
+
+@keyframes boss-final {
+  0%,
+  100% {
+    box-shadow: 0 0 0 rgba(255, 77, 109, 0);
+  }
+  50% {
+    box-shadow: 0 0 24px rgba(255, 77, 109, 0.75);
+  }
+}
+
+@media (max-width: 520px) {
+  .guide-table {
+    grid-template-columns: 1fr;
+  }
+  .guide-table .k {
+    margin-top: 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boss-clear,
+  .boss-bar.final {
+    animation: none;
+  }
+}

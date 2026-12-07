@@ -1,0 +1,490 @@
+import { MAX_CLEARS, MAX_FLOOR, STORAGE_KEYS } from './config';
+import {
+  ARROW_UPGRADES,
+  LEGACY_SKILL_COSTS,
+  MAX_SKILL_SLOTS,
+  SKILLS,
+  ULTIMATES,
+  computeFloorShardBreakdown,
+  createDefaultProfile,
+  evaluateAchievements,
+  getArrowUpgrade,
+  getSkillDef,
+  getUltimateDef,
+  grantBossSkills,
+  isSkillId,
+  isUltimateId,
+  type AchievementDef,
+  type ArrowStatId,
+  type ProfileData,
+  type SkillDef,
+  type SkillId,
+  type UltimateId,
+} from './progression';
+
+/** One real player on the local floors-cleared board. */
+export interface ClearEntry {
+  /** normalized name, so each player owns one row */
+  id: string;
+  name: string;
+  /** highest floor this player has cleared */
+  floor: number;
+  /** when that floor was first reached (tie-break) */
+  date: number;
+}
+
+export interface Settings {
+  muted: boolean;
+  name: string;
+  /** the player has explicitly chosen a name (so "YOU" can be a real name) */
+  named: boolean;
+  tutorial: boolean;
+  bestFloor: number;
+  /** highest single-floor score, shown as BEST in the HUD */
+  bestScore: number;
+  /** the how-to-play guide has been seen (or skipped) */
+  onboarded: boolean;
+  /** the floor selected on the title screen, restored on the next visit */
+  selectedFloor: number;
+}
+
+const mem: Record<string, string> = {};
+
+function read(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return mem[key] ?? null;
+  }
+}
+
+function write(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    mem[key] = value;
+  }
+}
+
+const DEFAULT_SETTINGS: Settings = {
+  muted: false,
+  name: '',
+  named: false,
+  tutorial: false,
+  bestFloor: 1,
+  bestScore: 0,
+  onboarded: false,
+  selectedFloor: 1,
+};
+
+/** Arcade-style display names: letters, numbers, spaces, and a few punctuation marks. */
+export function cleanName(raw: string): string {
+  return raw
+    .replace(/[^\p{L}\p{N} .'_\-]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 10)
+    .toUpperCase();
+}
+
+export function nameKey(name: string): string {
+  return cleanName(name).toLowerCase();
+}
+
+/** The local board: real players only, ranked by the highest floor they cleared. */
+export function loadClears(): ClearEntry[] {
+  let parsed: unknown = [];
+  try {
+    const raw = read(STORAGE_KEYS.clears);
+    if (raw) parsed = JSON.parse(raw);
+  } catch {
+    parsed = [];
+  }
+  if (!Array.isArray(parsed)) return [];
+
+  const byName = new Map<string, ClearEntry>();
+  for (const raw of parsed) {
+    if (!raw || typeof raw !== 'object') continue;
+    const e = raw as Record<string, unknown>;
+    if (typeof e.name !== 'string' || typeof e.floor !== 'number' || !Number.isFinite(e.floor)) continue;
+    const name = cleanName(e.name);
+    const id = nameKey(name);
+    if (!id) continue;
+    const floor = Math.max(1, Math.min(MAX_FLOOR, Math.floor(e.floor)));
+    const date = typeof e.date === 'number' && Number.isFinite(e.date) ? e.date : 0;
+    const prev = byName.get(id);
+    if (!prev || floor > prev.floor || (floor === prev.floor && date < prev.date)) {
+      byName.set(id, { id, name, floor, date });
+    }
+  }
+  return sortClears([...byName.values()]).slice(0, MAX_CLEARS);
+}
+
+function sortClears(list: ClearEntry[]): ClearEntry[] {
+  return [...list].sort((a, b) => b.floor - a.floor || a.date - b.date || a.name.localeCompare(b.name));
+}
+
+function saveClears(list: ClearEntry[]): void {
+  write(STORAGE_KEYS.clears, JSON.stringify(list.slice(0, MAX_CLEARS)));
+}
+
+/** Records that this player cleared a floor, keeping only their best floor. */
+export function recordClear(name: string, floor: number): { list: ClearEntry[]; entry: ClearEntry | null } {
+  const clean = cleanName(name);
+  const id = nameKey(clean);
+  if (!id) return { list: loadClears(), entry: null };
+
+  const list = loadClears();
+  const next = Math.max(1, Math.min(MAX_FLOOR, Math.floor(floor)));
+  const idx = list.findIndex((e) => e.id === id);
+  if (idx >= 0) {
+    const prev = list[idx];
+    list[idx] =
+      next > prev.floor
+        ? { ...prev, name: clean, floor: next, date: Date.now() }
+        : { ...prev, name: clean };
+  } else {
+    list.push({ id, name: clean, floor: next, date: Date.now() });
+  }
+
+  const merged = sortClears(list).slice(0, MAX_CLEARS);
+  saveClears(merged);
+  return { list: merged, entry: merged.find((e) => e.id === id) ?? null };
+}
+
+export function loadSettings(): Settings {
+  try {
+    const raw = read(STORAGE_KEYS.settings);
+    if (raw) {
+      const p = JSON.parse(raw) as Partial<Settings>;
+      const bf =
+        typeof p.bestFloor === 'number' && Number.isFinite(p.bestFloor)
+          ? Math.max(1, Math.min(MAX_FLOOR, Math.floor(p.bestFloor)))
+          : 1;
+      const name = typeof p.name === 'string' ? cleanName(p.name) : '';
+      const named = !!p.named;
+      return {
+        muted: !!p.muted,
+        // "YOU" was the old generic default: treat it as "no name yet" unless
+        // the player explicitly chose it under the new name flow.
+        name: !named && name === 'YOU' ? '' : name,
+        named,
+        tutorial: !!p.tutorial,
+        bestFloor: bf,
+        bestScore:
+          typeof p.bestScore === 'number' && Number.isFinite(p.bestScore) && p.bestScore > 0
+            ? Math.floor(p.bestScore)
+            : 0,
+        onboarded: !!p.onboarded,
+        selectedFloor:
+          typeof p.selectedFloor === 'number' && Number.isFinite(p.selectedFloor)
+            ? Math.max(1, Math.min(MAX_FLOOR, Math.floor(p.selectedFloor)))
+            : 1,
+      };
+    }
+  } catch {
+    /* fall through */
+  }
+  return { ...DEFAULT_SETTINGS };
+}
+
+export function saveSettings(s: Settings): void {
+  write(STORAGE_KEYS.settings, JSON.stringify(s));
+}
+
+/** Persists the best single-floor score, used only for the HUD/title BEST readout. */
+export function recordBestScore(score: number): number {
+  const s = loadSettings();
+  const next = Math.max(s.bestScore, Math.max(0, Math.floor(score) || 0));
+  if (next !== s.bestScore) saveSettings({ ...s, bestScore: next });
+  return next;
+}
+
+export function recordBestFloor(floor: number): number {
+  const s = loadSettings();
+  const next = Math.max(s.bestFloor, Math.max(1, Math.min(MAX_FLOOR, Math.floor(floor))));
+  if (next !== s.bestFloor) saveSettings({ ...s, bestFloor: next });
+  return next;
+}
+
+// ---------------------------------------------------------------- profile (arrow, skills, ultimates, shards, achievements)
+
+function levelOf(v: unknown, max = 5): number {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0;
+}
+
+export function loadProfile(): ProfileData {
+  const base = createDefaultProfile();
+  try {
+    const raw = read(STORAGE_KEYS.profile);
+    if (!raw) return base;
+    const p = JSON.parse(raw) as Record<string, unknown>;
+
+    const arrow = { ...base.arrow };
+    const rawArrow = p.arrow as Record<string, unknown> | undefined;
+    if (rawArrow && typeof rawArrow === 'object') {
+      for (const u of ARROW_UPGRADES) arrow[u.id] = levelOf(rawArrow[u.id], u.maxLevel);
+    }
+
+    // Skills: keep every level that still exists, refund the Shards spent on retired skills.
+    const skills = { ...base.skills };
+    let refund = 0;
+    const rawSkills = p.skills as Record<string, unknown> | undefined;
+    if (rawSkills && typeof rawSkills === 'object') {
+      for (const [id, v] of Object.entries(rawSkills)) {
+        const lv = levelOf(v);
+        if (isSkillId(id)) skills[id] = lv;
+        else if (LEGACY_SKILL_COSTS[id]) refund += LEGACY_SKILL_COSTS[id].slice(0, lv).reduce((a, b) => a + b, 0);
+      }
+    }
+    const ultimates = { ...base.ultimates };
+    const rawUltimates = p.ultimates as Record<string, unknown> | undefined;
+    if (rawUltimates && typeof rawUltimates === 'object') {
+      for (const id of Object.keys(base.ultimates)) ultimates[id as UltimateId] = levelOf(rawUltimates[id]);
+    }
+
+    // Loadout: carry over whatever is still valid, capped at three skills and one ultimate.
+    const wanted: string[] = [];
+    if (typeof p.equippedActive === 'string') wanted.push(p.equippedActive);
+    for (const key of ['equippedPassives', 'equippedSkills']) {
+      const list = p[key];
+      if (Array.isArray(list)) for (const s of list) if (typeof s === 'string') wanted.push(s);
+    }
+    const equippedSkills: SkillId[] = [];
+    for (const id of wanted) {
+      if (isSkillId(id) && skills[id] > 0 && !equippedSkills.includes(id) && equippedSkills.length < MAX_SKILL_SLOTS) {
+        equippedSkills.push(id);
+      }
+    }
+    let equippedUltimate: UltimateId | null = null;
+    const wantedUlt = p.equippedUltimate;
+    if (typeof wantedUlt === 'string' && isUltimateId(wantedUlt) && ultimates[wantedUlt] > 0) {
+      equippedUltimate = wantedUlt;
+    }
+
+    const clearedFloors = Array.isArray(p.clearedFloors)
+      ? Array.from(
+          new Set(
+            p.clearedFloors.filter(
+              (f): f is number => typeof f === 'number' && f >= 1 && f <= MAX_FLOOR,
+            ),
+          ),
+        ).sort((a, b) => a - b)
+      : [];
+    const maxCleared = clearedFloors.length ? Math.max(...clearedFloors) : 0;
+    const unlockedFloor = Math.max(
+      1,
+      Math.min(
+        MAX_FLOOR,
+        typeof p.unlockedFloor === 'number' && Number.isFinite(p.unlockedFloor)
+          ? Math.floor(p.unlockedFloor)
+          : 1,
+      ),
+      Math.min(MAX_FLOOR, maxCleared + 1),
+    );
+    const achievements = Array.isArray(p.achievements)
+      ? p.achievements.filter((a): a is string => typeof a === 'string')
+      : [];
+    const st = (p.stats ?? {}) as Record<string, unknown>;
+
+    const profile: ProfileData = {
+      shards: (typeof p.shards === 'number' && p.shards >= 0 ? Math.floor(p.shards) : 0) + refund,
+      totalShardsEarned:
+        typeof p.totalShardsEarned === 'number' && p.totalShardsEarned >= 0
+          ? Math.floor(p.totalShardsEarned)
+          : 0,
+      unlockedFloor,
+      clearedFloors,
+      arrow,
+      skills,
+      ultimates,
+      equippedSkills,
+      equippedUltimate,
+      achievements,
+      stats: {
+        totalKills: levelOf(st.totalKills, 1e9),
+        totalMotes: levelOf(st.totalMotes, 1e9),
+        slicedBullets: levelOf(st.slicedBullets, 1e9),
+        bestChain: levelOf(st.bestChain, 1e9),
+        maxMult: Math.max(1, levelOf(st.maxMult, 1e9)),
+        flawlessFloors: levelOf(st.flawlessFloors, 1e9),
+        bossKills: levelOf(st.bossKills, 1e9),
+      },
+    };
+
+    const granted = grantBossSkills(profile);
+    if (refund > 0 || granted.length > 0) saveProfile(profile);
+    return profile;
+  } catch {
+    return base;
+  }
+}
+
+export function saveProfile(p: ProfileData): void {
+  write(STORAGE_KEYS.profile, JSON.stringify(p));
+}
+
+export function upgradeArrowStat(id: ArrowStatId): {
+  ok: boolean;
+  profile: ProfileData;
+  newlyUnlocked: AchievementDef[];
+} {
+  const p = loadProfile();
+  const def = getArrowUpgrade(id);
+  const lv = p.arrow[id] || 0;
+  if (lv >= def.maxLevel) return { ok: false, profile: p, newlyUnlocked: [] };
+  const cost = def.costs[lv];
+  if (p.shards < cost) return { ok: false, profile: p, newlyUnlocked: [] };
+
+  p.shards -= cost;
+  p.arrow[id] = lv + 1;
+  const { newlyUnlocked } = evaluateAchievements(p);
+  saveProfile(p);
+  return { ok: true, profile: p, newlyUnlocked };
+}
+
+function levelUp(def: SkillDef, levels: Record<string, number>, p: ProfileData): boolean {
+  const lv = levels[def.id] || 0;
+  // Level 1 is granted by defeating the boss; it can never be bought.
+  if (lv < 1 || lv >= def.maxLevel) return false;
+  const cost = def.costs[lv];
+  if (p.shards < cost) return false;
+  p.shards -= cost;
+  levels[def.id] = lv + 1;
+  return true;
+}
+
+/** Upgrades an earned skill. Returns the new profile and any achievements unlocked. */
+export function upgradeSkill(id: SkillId): {
+  ok: boolean;
+  profile: ProfileData;
+  newlyUnlocked: AchievementDef[];
+} {
+  const p = loadProfile();
+  if (!levelUp(getSkillDef(id), p.skills, p)) return { ok: false, profile: p, newlyUnlocked: [] };
+  const { newlyUnlocked } = evaluateAchievements(p);
+  saveProfile(p);
+  return { ok: true, profile: p, newlyUnlocked };
+}
+
+export function upgradeUltimate(id: UltimateId): {
+  ok: boolean;
+  profile: ProfileData;
+  newlyUnlocked: AchievementDef[];
+} {
+  const p = loadProfile();
+  if (!levelUp(getUltimateDef(id), p.ultimates, p)) return { ok: false, profile: p, newlyUnlocked: [] };
+  const { newlyUnlocked } = evaluateAchievements(p);
+  saveProfile(p);
+  return { ok: true, profile: p, newlyUnlocked };
+}
+
+/** Equips or unequips a skill. With three already equipped, the oldest one makes room. */
+export function toggleEquipSkill(id: SkillId): ProfileData {
+  const p = loadProfile();
+  if (!(p.skills[id] > 0)) return p;
+  if (p.equippedSkills.includes(id)) {
+    p.equippedSkills = p.equippedSkills.filter((s) => s !== id);
+  } else {
+    if (p.equippedSkills.length >= MAX_SKILL_SLOTS) p.equippedSkills = p.equippedSkills.slice(1);
+    p.equippedSkills = [...p.equippedSkills, id];
+  }
+  saveProfile(p);
+  return p;
+}
+
+/** Equips one ultimate. Choosing another simply replaces it. */
+export function equipUltimate(id: UltimateId): ProfileData {
+  const p = loadProfile();
+  if (!(p.ultimates[id] > 0)) return p;
+  p.equippedUltimate = id;
+  saveProfile(p);
+  return p;
+}
+
+export interface FloorOutcomeReport {
+  profile: ProfileData;
+  newSkills: SkillDef[];
+  firstClear: boolean;
+  breakdown: ReturnType<typeof computeFloorShardBreakdown>;
+  newlyUnlocked: AchievementDef[];
+  achievementShards: number;
+  totalShardsGained: number;
+}
+
+/** Commits a Floor Clear or Floor Failure to the profile, awards Shards + Achievements, and unlocks the next floor. */
+export function commitFloorOutcome(opts: {
+  floor: number;
+  cleared: boolean;
+  flawless: boolean;
+  wasBoss: boolean;
+  wasMiniBoss: boolean;
+  kills: number;
+  motes: number;
+  slicedBullets: number;
+  /** health removed from bosses this attempt; pays out even when the floor is lost */
+  bossDamage?: number;
+  bestChain: number;
+  maxMult: number;
+}): FloorOutcomeReport {
+  const p = loadProfile();
+  const firstClear = opts.cleared && !p.clearedFloors.includes(opts.floor);
+
+  if (opts.cleared) {
+    if (firstClear) {
+      p.clearedFloors = [...p.clearedFloors, opts.floor].sort((a, b) => a - b);
+    }
+    p.unlockedFloor = Math.max(p.unlockedFloor, Math.min(MAX_FLOOR, opts.floor + 1));
+    if (opts.flawless) p.stats.flawlessFloors += 1;
+    if (opts.wasBoss || opts.wasMiniBoss) p.stats.bossKills += 1;
+  }
+
+  p.stats.totalKills += opts.kills;
+  p.stats.totalMotes += opts.motes;
+  p.stats.slicedBullets += opts.slicedBullets;
+  if (opts.bestChain > p.stats.bestChain) p.stats.bestChain = opts.bestChain;
+  if (opts.maxMult > p.stats.maxMult) p.stats.maxMult = opts.maxMult;
+
+  const breakdown = computeFloorShardBreakdown({
+    floor: opts.floor,
+    cleared: opts.cleared,
+    firstClear,
+    flawless: opts.flawless,
+    wasBoss: opts.wasBoss,
+    wasMiniBoss: opts.wasMiniBoss,
+    kills: opts.kills,
+    motes: opts.motes,
+    bestChain: opts.bestChain,
+  });
+
+  p.shards += breakdown.subtotal;
+  p.totalShardsEarned += breakdown.subtotal;
+
+  // Every level boss defeat grants its own skill or ultimate, free at Level 1.
+  const newSkills = grantBossSkills(p);
+
+  const { newlyUnlocked, rewardShards } = evaluateAchievements(p, {
+    floor: opts.floor,
+    cleared: opts.cleared,
+    flawless: opts.flawless,
+    wasBoss: opts.wasBoss,
+    wasMiniBoss: opts.wasMiniBoss,
+    bestChainOnFloor: opts.bestChain,
+    maxMultOnFloor: opts.maxMult,
+  });
+
+  recordBestFloor(p.unlockedFloor);
+  saveProfile(p);
+
+  return {
+    profile: p,
+    newSkills,
+    firstClear,
+    breakdown,
+    newlyUnlocked,
+    achievementShards: rewardShards,
+    totalShardsGained: breakdown.subtotal + rewardShards,
+  };
+}
+
+export { SKILLS, ULTIMATES };

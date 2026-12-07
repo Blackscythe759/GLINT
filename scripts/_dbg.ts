@@ -1,0 +1,11 @@
+import { makeHarness } from './harness';
+import * as store from '../src/game/storage';
+import { STORAGE_KEYS } from '../src/game/config';
+import { createDefaultProfile } from '../src/game/progression';
+const h = await makeHarness();
+const p = createDefaultProfile(); p.shards = 50; store.saveProfile(p);
+console.log('raw after save', localStorage.getItem(STORAGE_KEYS.profile)?.slice(0, 80));
+const rep = store.commitFloorOutcome({ floor: 10, cleared: true, flawless: false, wasBoss: true, wasMiniBoss: false, kills: 1, motes: 0, slicedBullets: 0, bestChain: 1, maxMult: 1 });
+console.log('report', rep.newSkills.map((s) => s.id), 'cleared', rep.profile.clearedFloors, 'raw', localStorage.getItem(STORAGE_KEYS.profile)?.slice(0, 120));
+console.log('reload', store.loadProfile().clearedFloors, store.loadProfile().skills.arc_chain);
+h.close();

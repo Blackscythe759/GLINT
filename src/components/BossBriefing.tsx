@@ -22,7 +22,7 @@ export function BossPortrait({ boss }: { boss: BossEncounter }) {
         <polygon points={points} transform="scale(.7) rotate(180)" fill="none" stroke={boss.color} strokeWidth="1.3" opacity=".45" />
       </g>
       <g className="portrait-core">
-        <path d="M0-28 25 14 -25 14Z" fill="none" stroke="#fff3d6" strokeWidth="1.7" />
+        <path d="M0-28 25 14 -25 14Z" fill="none" stroke="#fde68a" strokeWidth="1.7" />
         <circle r="9" fill={boss.color} />
         <circle r="3" fill="white" />
       </g>

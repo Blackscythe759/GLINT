@@ -1860,7 +1860,7 @@ export class Game {
       this.hitStop(0.05 + Math.min(chain, 6) * 0.008);
       this.slowMo(0.35, 0.2 + Math.min(chain, 6) * 0.02);
     }
-    this.fx.banner(word, sub, '#ffd166', '#ffffff', 0.36, chain >= 4 ? 44 : 36, 1.1);
+    this.fx.banner(word, sub, '#fbbf24', '#ffffff', 0.36, chain >= 4 ? 44 : 36, 1.1);
   }
 
   private breakArmor(e: Enemy): void {
@@ -2080,7 +2080,7 @@ export class Game {
 
     if (isFinal) {
       this.audio.victory();
-      this.fx.banner('TOWER CONQUERED!', `100 FLOORS CLEARED · +${fmt(bonus)}`, '#ffd86b', '#6ff7e0', 0.24, 42, 2.2);
+      this.fx.banner('TOWER CONQUERED!', `100 FLOORS CLEARED · +${fmt(bonus)}`, '#fbbf24', '#22d3ee', 0.24, 42, 2.2);
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * TAU;
         const fx = w.w / 2 + Math.cos(a) * 160;
@@ -2890,7 +2890,7 @@ export class Game {
       skillCdSec: p.skillCd,
       bossName: boss ? boss.name : '',
       bossTag: boss ? (boss.bossKind === 'boss' ? `FLOOR ${this.wave} BOSS` : `MINI-BOSS`) : '',
-      bossColor: boss ? boss.color : '#ffd166',
+      bossColor: boss ? boss.color : '#fbbf24',
       bossHp: boss ? clamp(boss.hp / Math.max(1, boss.maxHp), 0, 1) : 0,
       bossArmor: boss ? boss.armor : false,
       bossFinal: boss ? boss.hp / Math.max(1, boss.maxHp) <= 0.25 : false,

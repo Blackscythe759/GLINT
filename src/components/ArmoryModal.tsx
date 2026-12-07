@@ -21,8 +21,8 @@ import * as store from '../game/storage';
 export type ArmoryTab = 'arrow' | 'skills' | 'achievements';
 
 function ArrowPreview({ tier }: { tier: number }) {
-  const stroke = tier >= 3 ? '#6ff7e0' : '#ffb84d';
-  const finStroke = tier >= 2 ? '#6ff7e0' : '#ffb84d';
+  const stroke = tier >= 3 ? '#22d3ee' : '#f59e0b';
+  const finStroke = tier >= 2 ? '#22d3ee' : '#f59e0b';
   return (
     <svg className="arrow-preview-svg" viewBox="-26 -24 52 48" aria-hidden="true">
       {tier >= 1 && (
@@ -35,8 +35,8 @@ function ArrowPreview({ tier }: { tier: number }) {
           strokeLinejoin="round"
         />
       )}
-      <path d="M18 0 L-11 11 L-5 0 L-11 -11 Z" fill="#fff3d6" stroke={stroke} strokeWidth="2" strokeLinejoin="round" />
-      {tier >= 2 && <path d="M9 0 L-2 3.8 L-2 -3.8 Z" fill="#6ff7e0" />}
+      <path d="M18 0 L-11 11 L-5 0 L-11 -11 Z" fill="#fde68a" stroke={stroke} strokeWidth="2" strokeLinejoin="round" />
+      {tier >= 2 && <path d="M9 0 L-2 3.8 L-2 -3.8 Z" fill="#22d3ee" />}
     </svg>
   );
 }
@@ -164,7 +164,7 @@ export function ArmoryModal({
               ACHIEVEMENTS ({profile.achievements.length}/{ACHIEVEMENTS.length})
             </button>
           </div>
-          <div className="shard-pill" title="Starlight Shards — earned from floors, kills & achievements">
+          <div className="shard-pill" title="Starlight Shards · earned from floors, kills & achievements">
             <span>✦</span>
             <b>{fmt(profile.shards)}</b>
           </div>

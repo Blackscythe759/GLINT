@@ -487,4 +487,119 @@ export function commitFloorOutcome(opts: {
   };
 }
 
+// ---------------------------------------------------------------- cloud save (Tier 1 cross-device progress sync)
+
+export interface CloudSave {
+  bestScore: number;
+  bestFloor: number;
+  selectedFloor: number;
+  unlockedFloor: number;
+  clearedFloors: number[];
+  shards: number;
+  totalShardsEarned: number;
+  arrow: Record<string, number>;
+  skills: Record<string, number>;
+  ultimates: Record<string, number>;
+  equippedSkills: string[];
+  equippedUltimate: string | null;
+  achievements: string[];
+  stats?: {
+    totalKills: number;
+    totalMotes: number;
+    slicedBullets: number;
+    bestChain: number;
+    maxMult: number;
+    flawlessFloors: number;
+    bossKills: number;
+  };
+  onboarded?: boolean;
+  tutorial?: boolean;
+}
+
+function mergeNumMap(a: Record<string, number>, b?: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = { ...a };
+  if (b) for (const k of Object.keys(b)) out[k] = Math.max(out[k] ?? 0, (b[k] as number) ?? 0);
+  return out;
+}
+
+/** Serializes the device's current progress for upload to the shared board. */
+export function snapshotSave(): CloudSave {
+  const s = loadSettings();
+  const p = loadProfile();
+  return {
+    bestScore: s.bestScore,
+    bestFloor: s.bestFloor,
+    selectedFloor: s.selectedFloor,
+    unlockedFloor: p.unlockedFloor,
+    clearedFloors: [...p.clearedFloors],
+    shards: p.shards,
+    totalShardsEarned: p.totalShardsEarned,
+    arrow: { ...p.arrow },
+    skills: { ...p.skills },
+    ultimates: { ...p.ultimates },
+    equippedSkills: [...p.equippedSkills],
+    equippedUltimate: p.equippedUltimate,
+    achievements: [...p.achievements],
+    stats: { ...p.stats },
+    onboarded: s.onboarded,
+    tutorial: s.tutorial,
+  };
+}
+
+/** Merges a cloud save into local storage, taking the best of each side. */
+export function applySave(save: CloudSave | null | undefined): void {
+  if (!save || typeof save !== 'object') return;
+  const s = loadSettings();
+  const nextSettings: Settings = {
+    ...s,
+    bestScore: Math.max(s.bestScore, typeof save.bestScore === 'number' ? save.bestScore : 0),
+    bestFloor: Math.max(s.bestFloor, typeof save.bestFloor === 'number' ? save.bestFloor : 1),
+    selectedFloor:
+      typeof save.selectedFloor === 'number' && Number.isFinite(save.selectedFloor)
+        ? Math.max(1, Math.min(MAX_FLOOR, Math.floor(save.selectedFloor)))
+        : s.selectedFloor,
+    onboarded: s.onboarded || !!save.onboarded,
+    tutorial: s.tutorial || !!save.tutorial,
+  };
+  saveSettings(nextSettings);
+
+  const p = loadProfile();
+  const merged: ProfileData = {
+    ...p,
+    shards: Math.max(p.shards, typeof save.shards === 'number' ? save.shards : 0),
+    totalShardsEarned: Math.max(
+      p.totalShardsEarned,
+      typeof save.totalShardsEarned === 'number' ? save.totalShardsEarned : 0,
+    ),
+    unlockedFloor: Math.max(p.unlockedFloor, typeof save.unlockedFloor === 'number' ? save.unlockedFloor : 1),
+    clearedFloors: Array.from(
+      new Set([...p.clearedFloors, ...(Array.isArray(save.clearedFloors) ? save.clearedFloors.filter((f) => typeof f === 'number') : [])]),
+    ).sort((a, b) => a - b),
+    arrow: mergeNumMap(p.arrow, save.arrow) as ProfileData['arrow'],
+    skills: mergeNumMap(p.skills, save.skills) as ProfileData['skills'],
+    ultimates: mergeNumMap(p.ultimates, save.ultimates) as ProfileData['ultimates'],
+    equippedSkills:
+      Array.isArray(save.equippedSkills) && save.equippedSkills.length > 0
+        ? (save.equippedSkills.filter((s): s is string => typeof s === 'string') as ProfileData['equippedSkills'])
+        : p.equippedSkills,
+    equippedUltimate:
+      typeof save.equippedUltimate === 'string' || save.equippedUltimate === null
+        ? (save.equippedUltimate as ProfileData['equippedUltimate'])
+        : p.equippedUltimate,
+    achievements: Array.from(new Set([...p.achievements, ...(Array.isArray(save.achievements) ? save.achievements.filter((a) => typeof a === 'string') : [])])),
+    stats: save.stats && typeof save.stats === 'object' ? {
+      totalKills: Math.max(p.stats.totalKills, save.stats.totalKills ?? 0),
+      totalMotes: Math.max(p.stats.totalMotes, save.stats.totalMotes ?? 0),
+      slicedBullets: Math.max(p.stats.slicedBullets, save.stats.slicedBullets ?? 0),
+      bestChain: Math.max(p.stats.bestChain, save.stats.bestChain ?? 0),
+      maxMult: Math.max(p.stats.maxMult, save.stats.maxMult ?? 1),
+      flawlessFloors: Math.max(p.stats.flawlessFloors, save.stats.flawlessFloors ?? 0),
+      bossKills: Math.max(p.stats.bossKills, save.stats.bossKills ?? 0),
+    } : p.stats,
+  };
+  const maxCleared = merged.clearedFloors.length ? Math.max(...merged.clearedFloors) : 0;
+  merged.unlockedFloor = Math.max(merged.unlockedFloor, Math.min(MAX_FLOOR, maxCleared + 1));
+  saveProfile(merged);
+}
+
 export { SKILLS, ULTIMATES };

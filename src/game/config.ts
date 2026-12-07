@@ -11,37 +11,37 @@ export const MAX_FLOOR = 100;
 
 export const COL = {
   bg: '#05050d',
-  grid: 'rgba(86, 80, 200, 0.26)',
-  gridMid: 'rgba(126, 112, 255, 0.45)',
-  gridHot: 'rgba(200, 186, 255, 0.9)',
-  border: 'rgba(150, 140, 255, 0.55)',
+  grid: 'rgba(100, 116, 139, 0.22)',
+  gridMid: 'rgba(148, 163, 184, 0.4)',
+  gridHot: 'rgba(203, 213, 225, 0.85)',
+  border: 'rgba(148, 163, 184, 0.5)',
 
-  player: '#fff3d6',
-  playerEdge: '#ffb84d',
-  playerGlow: '#ffb347',
-  trail: '#ff9a3c',
+  player: '#fde68a',
+  playerEdge: '#f59e0b',
+  playerGlow: '#fbbf24',
+  trail: '#ea580c',
 
-  mote: '#6ff7e0',
-  moteCore: '#e9fffb',
-  gold: '#ffd166',
+  mote: '#22d3ee',
+  moteCore: '#cffafe',
+  gold: '#fbbf24',
   goldCore: '#fff6d8',
 
-  mite: '#ff3d81',
+  mite: '#ef4444',
   weaver: '#c77dff',
   lancer: '#ff6b3d',
   bomber: '#ffb03d',
   brute: '#ff2e4d',
   sentinel: '#38e8ff',
-  miniBoss: '#ff5ca8',
-  boss: '#ffd166',
+  miniBoss: '#ef4444',
+  boss: '#fbbf24',
   armor: '#cfe3ff',
 
-  magnet: '#6ff7e0',
+  magnet: '#22d3ee',
   nova: '#fff1a8',
   shield: '#7df9ff',
-  frenzy: '#ff8a3c',
-  chrono: '#b892ff',
-  heart: '#ff6b9d',
+  frenzy: '#ea580c',
+  chrono: '#a78bfa',
+  heart: '#f87171',
 } as const;
 
 export const PLAYER = {
@@ -134,7 +134,7 @@ export const ENEMY_INFO: readonly EnemyInfo[] = [
   { name: 'BLINKER', r: 13, score: 260, cost: 2.2, hp: 1.2, speed: 150, color: '#ff7bf0' },
   { name: 'MORTAR', r: 16, score: 280, cost: 2.5, hp: 1.5, speed: 110, color: '#ffb347' },
   { name: 'LEECH', r: 11, score: 200, cost: 1.2, hp: 0.8, speed: 250, color: '#ff5c5c' },
-  { name: 'ANCHOR', r: 20, score: 300, cost: 3, hp: 2.5, speed: 0, color: '#8f7bff' },
+  { name: 'ANCHOR', r: 20, score: 300, cost: 3, hp: 2.5, speed: 0, color: '#94a3b8' },
   { name: 'BULL', r: 17, score: 300, cost: 2.6, hp: 2, speed: 120, color: '#ff9d3c' },
   { name: 'PHANTOM', r: 14, score: 320, cost: 2.8, hp: 1.6, speed: 170, color: '#b8c8ff' },
   { name: 'SNARE', r: 15, score: 280, cost: 2.4, hp: 1.4, speed: 125, color: '#d7ff6a' },
@@ -169,7 +169,7 @@ export const BLAST_R = 118;
 
 // 10 Sectors across the 100 floors (10 floors per sector).
 export const SECTORS = [
-  { name: 'PRISM GATE', border: 'rgba(150, 140, 255, 0.58)', nebula: 'rgba(58, 44, 150, 0.58)', accent: '#b9adff' },
+  { name: 'PRISM GATE', border: 'rgba(148, 163, 184, 0.58)', nebula: 'rgba(51, 65, 85, 0.58)', accent: '#94a3b8' },
   { name: 'ION VAULT', border: 'rgba(84, 214, 255, 0.58)', nebula: 'rgba(24, 96, 152, 0.55)', accent: '#6ce5ff' },
   { name: 'EMBER FORGE', border: 'rgba(255, 132, 84, 0.58)', nebula: 'rgba(138, 46, 32, 0.52)', accent: '#ff9e75' },
   { name: 'VOID SPIRE', border: 'rgba(214, 108, 255, 0.58)', nebula: 'rgba(108, 30, 145, 0.55)', accent: '#e09eff' },

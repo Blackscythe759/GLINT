@@ -363,7 +363,7 @@ function drawWakes(ctx: CanvasRenderingContext2D, wakes: WakeNode[]): void {
   for (let i = 0; i < wakes.length; i++) {
     const w = wakes[i];
     const k = clamp(w.life / w.maxLife, 0, 1);
-    glow(ctx, w.x, w.y, w.r * 2.1, '#ff8a3c', 0.42 * k);
+    glow(ctx, w.x, w.y, w.r * 2.1, '#ea580c', 0.42 * k);
     ctx.globalAlpha = 0.55 * k;
     ctx.fillStyle = '#ffd089';
     ctx.beginPath();
@@ -378,7 +378,7 @@ function drawBlades(ctx: CanvasRenderingContext2D, blades: PlayerBlade[]): void 
   for (let i = 0; i < blades.length; i++) {
     const b = blades[i];
     if (!b.alive) continue;
-    glow(ctx, b.x, b.y, 28, b.color ?? '#6ff7e0', 0.6);
+    glow(ctx, b.x, b.y, 28, b.color ?? '#22d3ee', 0.6);
     ctx.save();
     ctx.translate(b.x, b.y);
     ctx.rotate(b.angle);
@@ -405,7 +405,7 @@ function drawBlades(ctx: CanvasRenderingContext2D, blades: PlayerBlade[]): void 
     ctx.fillStyle = '#e9fffb';
     ctx.fill();
     ctx.lineWidth = 1.5;
-    ctx.strokeStyle = b.color ?? '#6ff7e0';
+    ctx.strokeStyle = b.color ?? '#22d3ee';
     ctx.stroke();
     ctx.restore();
   }
@@ -1119,7 +1119,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, t: number): void {
     ctx.restore();
   }
   const blink = p.invuln > 0 && p.dashT <= 0 && Math.floor(t * 16) % 2 === 0;
-  const glowColor = p.visualTier >= 3 ? '#6ff7e0' : COL.playerGlow;
+  const glowColor = p.visualTier >= 3 ? '#22d3ee' : COL.playerGlow;
   glow(ctx, p.x, p.y, (p.dashT > 0 ? 54 : 36) + p.visualTier * 4, glowColor, blink ? 0.22 : 0.58);
   if (!blink) {
     ctx.save();
@@ -1136,7 +1136,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, t: number): void {
       ctx.moveTo(4, 0);
       ctx.lineTo(-14, -(15 + p.visualTier * 1.5));
       ctx.lineTo(-9, -6);
-      ctx.strokeStyle = p.visualTier >= 2 ? '#6ff7e0' : '#ffb84d';
+      ctx.strokeStyle = p.visualTier >= 2 ? '#22d3ee' : '#f59e0b';
       ctx.lineWidth = 1.8;
       ctx.stroke();
     }
@@ -1146,7 +1146,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, t: number): void {
     ctx.fill();
     ctx.lineWidth = 1.7;
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = p.visualTier >= 3 ? '#6ff7e0' : COL.playerEdge;
+    ctx.strokeStyle = p.visualTier >= 3 ? '#22d3ee' : COL.playerEdge;
     ctx.stroke();
 
     // Inner starlight prism core on Tier 2+ arrows
@@ -1156,7 +1156,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, t: number): void {
       ctx.lineTo(-2, 3.6);
       ctx.lineTo(-2, -3.6);
       ctx.closePath();
-      ctx.fillStyle = '#6ff7e0';
+      ctx.fillStyle = '#22d3ee';
       ctx.fill();
     }
 
@@ -1179,7 +1179,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, t: number): void {
         ctx.beginPath();
         ctx.arc(x, y, 2.6, -Math.PI / 2, -Math.PI / 2 + TAU * f);
         ctx.lineWidth = 1.4;
-        ctx.strokeStyle = '#ffb84d';
+        ctx.strokeStyle = '#f59e0b';
         ctx.stroke();
       }
     }

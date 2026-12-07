@@ -265,6 +265,14 @@ function TitleScreen({
   onRefresh,
   onMute,
   onFullscreen,
+  onGenerateLinkCode,
+  onClaimLinkCode,
+  linkCode,
+  linkExpiry,
+  linkInput,
+  setLinkInput,
+  linkBusy,
+  linkMsg,
 }: {
   touch: boolean;
   muted: boolean;
@@ -287,6 +295,14 @@ function TitleScreen({
   onRefresh: () => void;
   onMute: () => void;
   onFullscreen: () => void;
+  onGenerateLinkCode: () => void;
+  onClaimLinkCode: () => void;
+  linkCode: string | null;
+  linkExpiry: number;
+  linkInput: string;
+  setLinkInput: (v: string) => void;
+  linkBusy: boolean;
+  linkMsg: string | null;
 }) {
   const [showAll, setShowAll] = useState(false);
   const boardLabel = !shared
@@ -350,6 +366,50 @@ function TitleScreen({
           </div>
           {syncNote && <p className="sync-note">{syncNote}</p>}
           <NameEditor name={playerName} onSave={onSaveName} shared={shared} />
+          {shared && (
+            <div className="link-box">
+              <div className="link-row">
+                <span className="link-label">LINK TO ANOTHER DEVICE</span>
+                <button
+                  type="button"
+                  className="btn small"
+                  onClick={onGenerateLinkCode}
+                  disabled={linkBusy || !playerName}
+                >
+                  {linkBusy && !linkCode ? 'GENERATING…' : 'GENERATE CODE'}
+                </button>
+              </div>
+              {linkCode && (
+                <div className="link-code">
+                  <b>{linkCode}</b>
+                  <span>
+                    {linkExpiry > Date.now()
+                      ? `expires in ${Math.max(1, Math.ceil((linkExpiry - Date.now()) / 1000))}s`
+                      : 'expired'}
+                  </span>
+                </div>
+              )}
+              <div className="link-row">
+                <input
+                  className="name-input"
+                  value={linkInput}
+                  maxLength={6}
+                  placeholder="ENTER 6-DIGIT CODE"
+                  inputMode="numeric"
+                  onChange={(ev) => setLinkInput(ev.target.value.replace(/\D/g, '').slice(0, 6))}
+                />
+                <button
+                  type="button"
+                  className="btn small primary"
+                  onClick={onClaimLinkCode}
+                  disabled={linkBusy || linkInput.length !== 6}
+                >
+                  {linkBusy && linkInput.length === 6 ? 'LINKING…' : 'LINK'}
+                </button>
+              </div>
+              {linkMsg && <span className={`name-hint${linkMsg.includes('Could') || linkMsg.includes('invalid') || linkMsg.includes('expired') ? ' error' : ''}`}>{linkMsg}</span>}
+            </div>
+          )}
           <ClearsTable clears={clears} meName={playerName} limit={showAll ? undefined : 50} />
           {clears.length > 50 && (
             <button type="button" className="btn small show-all" onClick={() => setShowAll((v) => !v)}>
@@ -459,7 +519,7 @@ function TitleScreen({
 
           <div className="title-foot">
             <span className="best-line">
-              BEST <b>{bestScore > 0 ? fmt(bestScore) : '—'}</b>
+              BEST <b>{bestScore > 0 ? fmt(bestScore) : '- '}</b>
             </span>
             <span className="best-line">
               UNLOCKED <b>F{maxUnlocked}/{MAX_FLOOR}</b>
@@ -544,7 +604,7 @@ function FloorClearScreen({
   const affordable = countAffordableActions(profile);
   const b = report.breakdown;
   const isBoss = !!result.bossName;
-  const bossColor = result.bossColor ?? '#ffd166';
+  const bossColor = result.bossColor ?? '#fbbf24';
 
   return (
     <div className="overlay dim">
@@ -649,7 +709,7 @@ function FloorClearScreen({
               REPLAY FLOOR {result.wave}
             </button>
           </div>
-          <p className="keys">SPACE / ENTER — advance to Floor {nextF}</p>
+          <p className="keys">SPACE / ENTER · advance to Floor {nextF}</p>
         </div>
       </div>
     </div>
@@ -745,7 +805,7 @@ function GameOverScreen({
             </button>
           </div>
           <p className="keys">
-            {touch ? 'TAP RETRY TO GO AGAIN · MENU FOR HIGH SCORES' : 'SPACE / ENTER / R — instant retry'}
+            {touch ? 'TAP RETRY TO GO AGAIN · MENU FOR HIGH SCORES' : 'SPACE / ENTER / R · instant retry'}
           </p>
         </div>
       </div>
@@ -790,7 +850,13 @@ export default function App() {
   } | null>(null);
   const [cloudState, setCloudState] = useState<cloud.CloudState>(cloud.cloudEnabled ? 'connecting' : 'local');
   const [syncNote, setSyncNote] = useState<string | null>(null);
+  const [linkCode, setLinkCode] = useState<string | null>(null);
+  const [linkExpiry, setLinkExpiry] = useState<number>(0);
+  const [linkInput, setLinkInput] = useState('');
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkMsg, setLinkMsg] = useState<string | null>(null);
   const refreshInFlight = useRef(false);
+  const pushTimer = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // remember the selected floor across visits
@@ -805,10 +871,47 @@ export default function App() {
     [],
   );
 
+  /** Applies a pulled cloud save to local storage and React state. */
+  const applyCloudSave = useCallback((save: unknown) => {
+    store.applySave(save as store.CloudSave | null);
+    const s = store.loadSettings();
+    const p = store.loadProfile();
+    setBestScore(s.bestScore);
+    setProfile(p);
+    setStartFloor(Math.max(1, Math.min(p.unlockedFloor, s.selectedFloor || 1)));
+    gameRef.current?.syncProfile(p);
+    if (gameRef.current) gameRef.current.best = s.bestScore;
+  }, []);
+
+  /** Pushes the current progress to the shared board (owner only). */
+  const pushSaveNow = useCallback(async (name: string) => {
+    if (!cloud.cloudEnabled || !name) return;
+    try {
+      const status = await cloud.pushSave(name, store.snapshotSave());
+      if (status === 'ok') {
+        setCloudState('online');
+      } else if (status === 'taken') {
+        setSyncNote('NAME TAKEN · choose a different name in HIGH SCORES.');
+      }
+    } catch {
+      /* best-effort */
+    }
+  }, []);
+
+  const schedulePushSave = useCallback((name: string) => {
+    if (pushTimer.current) window.clearTimeout(pushTimer.current);
+    pushTimer.current = window.setTimeout(() => {
+      pushTimer.current = null;
+      void pushSaveNow(name);
+    }, 1500);
+  }, [pushSaveNow]);
+
   const handleProfileChange = useCallback((next: ProfileData) => {
     setProfile(next);
     gameRef.current?.syncProfile(next);
-  }, []);
+    const name = playerNameRef.current;
+    if (name) schedulePushSave(name);
+  }, [schedulePushSave]);
 
   const openArmory = useCallback((tab: ArmoryTab) => {
     audio.unlock();
@@ -896,6 +999,27 @@ export default function App() {
     void refreshBoard();
   }, [refreshBoard]);
 
+  // Pull cloud save for the claimed name (cross-device progress sync).
+  useEffect(() => {
+    if (!cloud.cloudEnabled || !playerName) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const pulled = await cloud.pullSave(playerName);
+        if (cancelled) return;
+        if (pulled.status === 'ok' && pulled.save) {
+          applyCloudSave(pulled.save);
+          setCloudState('online');
+        }
+      } catch {
+        /* offline */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [playerName, applyCloudSave]);
+
   useEffect(() => {
     if (!showScores || !cloud.cloudEnabled) return;
     void refreshBoard();
@@ -911,18 +1035,18 @@ export default function App() {
         setCloudState('online');
         setSyncNote(null);
       } else if (status === 'taken') {
-        setSyncNote('NAME TAKEN — choose a different name in HIGH SCORES.');
+        setSyncNote('NAME TAKEN · choose a different name in HIGH SCORES.');
       } else if (status === 'full') {
-        setSyncNote('SHARED BOARD FULL — 1,000 names are already claimed.');
+        setSyncNote('SHARED BOARD FULL · 1,000 names are already claimed.');
       } else if (status === 'auth') {
         setCloudState('offline');
-        setSyncNote('SHARED SIGN-IN IS OFF — your clear is saved on this device.');
+        setSyncNote('SHARED SIGN-IN IS OFF · your clear is saved on this device.');
       } else {
-        setSyncNote('SHARED BOARD ERROR — your clear is saved on this device.');
+        setSyncNote('SHARED BOARD ERROR · your clear is saved on this device.');
       }
     } catch {
       setCloudState('offline');
-      setSyncNote('OFFLINE — your clear is saved on this device and will sync later.');
+      setSyncNote('OFFLINE · your clear is saved on this device and will sync later.');
     }
   }, []);
 
@@ -941,13 +1065,21 @@ export default function App() {
           return { ok: false, message: 'That name is already claimed. Pick another.' };
         }
         if (status === 'full') {
-          return { ok: false, message: 'The shared board is full — 1,000 names are claimed.' };
+          return { ok: false, message: 'The shared board is full · 1,000 names are claimed.' };
         }
         if (status === 'invalid') {
           return { ok: false, message: 'Use 1–10 letters, numbers or basic punctuation.' };
         }
         if (status === 'ok') {
           setCloudState('online');
+          // Pull any cloud save already stored for this name (cross-device).
+          try {
+            const pulled = await cloud.pullSave(clean);
+            if (pulled.status === 'ok') applyCloudSave(pulled.save);
+          } catch {
+            /* ignore */
+          }
+          void pushSaveNow(clean);
         } else if (status === 'auth') {
           setCloudState('offline');
           warning = 'Shared sign-in is unavailable; this name is saved on this device only.';
@@ -956,7 +1088,7 @@ export default function App() {
         }
       } catch {
         setCloudState('offline');
-        warning = 'Offline — the name is saved on this device and will sync later.';
+        warning = 'Offline · the name is saved on this device and will sync later.';
       }
     }
 
@@ -996,8 +1128,9 @@ export default function App() {
     if (name) {
       const mine = store.loadClears().find((e) => e.id === store.nameKey(name));
       if (mine) void syncClear(name, mine.floor);
+      void pushSaveNow(name);
     }
-  }, [syncClear]);
+  }, [syncClear, pushSaveNow]);
 
   // boot the game once
   useEffect(() => {
@@ -1051,6 +1184,7 @@ export default function App() {
         if (entry) {
           setClears((prev) => mergeClearLists(prev, [entry]));
           void syncClear(name, entry.floor);
+          void pushSaveNow(name);
         }
       }
       setClearState({ result: r, report });
@@ -1088,6 +1222,7 @@ export default function App() {
           const mine = store.loadClears().find((e) => e.id === store.nameKey(name));
           if (mine) void syncClear(name, mine.floor);
         }
+        void pushSaveNow(name);
       }
       setOverState({ result: r, report });
       if (r.victory) audio.record();
@@ -1199,6 +1334,61 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [screen, guide.open, armoryModal.open, closeGuide, play, advanceNextFloor, toggleMute, toggleFullscreen]);
+
+  const generateLinkCodeHandler = useCallback(async () => {
+    if (!playerName) return;
+    setLinkBusy(true);
+    setLinkMsg(null);
+    try {
+      // Flush the latest progress before issuing the code so the other device
+      // restores current state, not a stale snapshot.
+      await pushSaveNow(playerName);
+      const res = await cloud.generateLinkCode(playerName);
+      if (res.ok && res.code) {
+        setLinkCode(res.code);
+        setLinkExpiry(Date.now() + (res.expiresIn ?? 600) * 1000);
+        setLinkMsg('Enter this code on your other device within 10 minutes.');
+      } else {
+        setLinkMsg(res.message ?? 'Could not generate a code.');
+      }
+    } catch {
+      setLinkMsg('Could not generate a code.');
+    } finally {
+      setLinkBusy(false);
+    }
+  }, [playerName, pushSaveNow]);
+
+  const claimLinkCodeHandler = useCallback(async () => {
+    const code = linkInput.trim();
+    if (!/^[0-9]{6}$/.test(code)) {
+      setLinkMsg('Enter the 6-digit code shown on the other device.');
+      return;
+    }
+    setLinkBusy(true);
+    setLinkMsg(null);
+    try {
+      const res = await cloud.claimViaCode(code);
+      if (!res.ok || !res.name) {
+        setLinkMsg(res.message ?? 'Could not claim that code.');
+        return;
+      }
+      const clean = store.cleanName(res.name);
+      playerNameRef.current = clean;
+      setPlayerName(clean);
+      store.saveSettings({ ...store.loadSettings(), name: clean, named: true });
+      applyCloudSave(res.save);
+      void pushSaveNow(clean);
+      void refreshBoard();
+      setLinkInput('');
+      setLinkCode(null);
+      setLinkMsg(`Linked to ${clean}. Progress restored.`);
+      setCloudState('online');
+    } catch {
+      setLinkMsg('Could not claim that code.');
+    } finally {
+      setLinkBusy(false);
+    }
+  }, [linkInput, applyCloudSave, pushSaveNow, refreshBoard]);
 
   const hudOn = screen === 'playing' || screen === 'paused' || screen === 'dying';
   const hasEquippedSkill = !!profile.equippedUltimate;
@@ -1399,6 +1589,14 @@ export default function App() {
           onRefresh={() => void refreshBoard()}
           onMute={toggleMute}
           onFullscreen={toggleFullscreen}
+          onGenerateLinkCode={() => void generateLinkCodeHandler()}
+          onClaimLinkCode={() => void claimLinkCodeHandler()}
+          linkCode={linkCode}
+          linkExpiry={linkExpiry}
+          linkInput={linkInput}
+          setLinkInput={setLinkInput}
+          linkBusy={linkBusy}
+          linkMsg={linkMsg}
         />
       )}
 
@@ -1489,6 +1687,24 @@ export default function App() {
           firstTime={guide.first}
           name={playerName}
           onName={savePlayerName}
+          onLinkCode={async (code: string) => {
+            if (!cloud.cloudEnabled) return { ok: false, message: 'Shared board is not configured.' };
+            try {
+              const res = await cloud.claimViaCode(code);
+              if (!res.ok || !res.name) return { ok: false, message: res.message ?? 'Could not claim that code.' };
+              const clean = store.cleanName(res.name);
+              playerNameRef.current = clean;
+              setPlayerName(clean);
+              store.saveSettings({ ...store.loadSettings(), name: clean, named: true });
+              applyCloudSave(res.save);
+              void pushSaveNow(clean);
+              void refreshBoard();
+              setCloudState('online');
+              return { ok: true };
+            } catch {
+              return { ok: false, message: 'Could not claim that code.' };
+            }
+          }}
           onClose={closeGuide}
         />
       )}

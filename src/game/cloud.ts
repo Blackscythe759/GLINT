@@ -120,3 +120,71 @@ export async function submitClear(name: string, floor: number): Promise<CloudRes
   if (error) throw new Error(error.message);
   return statusOf(data);
 }
+
+export interface LinkCodeResult {
+  ok: boolean;
+  code?: string;
+  expiresIn?: number;
+  message?: string;
+}
+export interface ClaimCodeResult {
+  ok: boolean;
+  name?: string;
+  floor?: number;
+  save?: unknown;
+  message?: string;
+}
+
+/** Mints a short-lived single-use link code for the named save. Owner only. */
+export async function generateLinkCode(name: string): Promise<LinkCodeResult> {
+  if (!cloudEnabled) return { ok: false, message: 'Shared board is not configured.' };
+  await timed(ensureAuth());
+  const { data, error } = await timed(sb().rpc('generate_link_code', { p_name: name }));
+  if (error) throw new Error(error.message);
+  const payload = (Array.isArray(data) ? data[0] : data) as { status?: string; code?: string; expires_in?: number } | null;
+  const status = payload?.status;
+  if (status === 'ok' && payload?.code) {
+    return { ok: true, code: payload.code, expiresIn: payload.expires_in ?? 600 };
+  }
+  if (status === 'taken') return { ok: false, message: 'This name is not owned by this device.' };
+  if (status === 'invalid') return { ok: false, message: 'Use a valid claimed name.' };
+  if (status === 'auth') return { ok: false, message: 'Shared sign-in is unavailable.' };
+  return { ok: false, message: 'Could not generate a link code.' };
+}
+
+/** Consumes a link code on a new device: transfers ownership and returns the save. */
+export async function claimViaCode(code: string): Promise<ClaimCodeResult> {
+  if (!cloudEnabled) return { ok: false, message: 'Shared board is not configured.' };
+  await timed(ensureAuth());
+  const { data, error } = await timed(sb().rpc('claim_via_code', { p_code: code }));
+  if (error) throw new Error(error.message);
+  const payload = (Array.isArray(data) ? data[0] : data) as { status?: string; name?: string; floor?: number; save?: unknown } | null;
+  const status = payload?.status;
+  if (status === 'ok') {
+    return { ok: true, name: payload?.name, floor: payload?.floor, save: payload?.save };
+  }
+  if (status === 'invalid') return { ok: false, message: 'That code is invalid or expired. Generate a new one.' };
+  if (status === 'auth') return { ok: false, message: 'Shared sign-in is unavailable.' };
+  return { ok: false, message: 'Could not claim that code.' };
+}
+
+/** Pushes the owning device's cloud save. */
+export async function pushSave(name: string, save: unknown): Promise<CloudResult> {
+  if (!cloudEnabled) return 'ok';
+  await timed(ensureAuth());
+  const { data, error } = await timed(sb().rpc('push_save', { p_name: name, p_save: save }));
+  if (error) throw new Error(error.message);
+  return statusOf(data);
+}
+
+/** Pulls the owning device's cloud save. */
+export async function pullSave(name: string): Promise<{ status: CloudResult; save: unknown; floor: number }> {
+  if (!cloudEnabled) return { status: 'ok', save: null, floor: 0 };
+  await timed(ensureAuth());
+  const { data, error } = await timed(sb().rpc('pull_save', { p_name: name }));
+  if (error) throw new Error(error.message);
+  const payload = (Array.isArray(data) ? data[0] : data) as { status?: string; save?: unknown; floor?: number } | null;
+  const status = payload?.status;
+  const r = status === 'ok' || status === 'taken' || status === 'full' || status === 'invalid' || status === 'auth' ? (status as CloudResult) : 'error';
+  return { status: r, save: payload?.save ?? null, floor: typeof payload?.floor === 'number' ? payload.floor : 0 };
+}

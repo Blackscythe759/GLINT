@@ -37,21 +37,41 @@ export function HowToPlay({
   firstTime,
   name,
   onName,
+  onLinkCode,
   onClose,
 }: {
   touch: boolean;
   firstTime: boolean;
   name: string;
   onName: (name: string) => Promise<SaveNameResult>;
+  onLinkCode?: (code: string) => Promise<{ ok: boolean; message?: string }>;
   onClose: () => void;
 }) {
   const [page, setPage] = useState<Page>(firstTime ? 'basics' : 'controls');
   const [draftName, setDraftName] = useState(name);
   const [savingName, setSavingName] = useState(false);
   const [nameError, setNameError] = useState<string | null>(null);
+  const [linkMode, setLinkMode] = useState(false);
+  const [linkCode, setLinkCode] = useState('');
+  const [linking, setLinking] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
 
   const submit = async () => {
     if (!firstTime) {
+      onClose();
+      return;
+    }
+    if (linkMode) {
+      const code = linkCode.trim();
+      if (!/^[0-9]{6}$/.test(code) || linking || !onLinkCode) return;
+      setLinking(true);
+      setLinkError(null);
+      const res = await onLinkCode(code);
+      setLinking(false);
+      if (!res.ok) {
+        setLinkError(res.message ?? 'Could not claim that code.');
+        return;
+      }
       onClose();
       return;
     }
@@ -204,34 +224,83 @@ export function HowToPlay({
 
         {firstTime && (
           <div className="identity-box">
-            <label htmlFor="identity-name">WHO'S PLAYING?</label>
-            <input
-              id="identity-name"
-              className="name-input"
-              value={draftName}
-              maxLength={10}
-              placeholder="ENTER NAME"
-              spellCheck={false}
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="characters"
-              onChange={(ev) => {
-                setDraftName(ev.target.value);
-                setNameError(null);
-              }}
-              onKeyDown={(ev) => {
-                if (ev.key === 'Enter') {
-                  ev.preventDefault();
-                  void submit();
-                }
-              }}
-            />
-            <span className={`identity-hint${nameError ? ' error' : ''}`}>
-              {nameError ??
-                (cleanName(draftName)
-                  ? `You'll appear as ${cleanName(draftName)} on the floor-clears board.`
-                  : 'Enter a name to join the floor-clears board.')}
-            </span>
+            {onLinkCode && (
+              <div className="link-toggle">
+                <button
+                  type="button"
+                  className={`tab-btn${!linkMode ? ' active' : ''}`}
+                  onClick={() => { setLinkMode(false); setLinkError(null); }}
+                >
+                  NEW NAME
+                </button>
+                <button
+                  type="button"
+                  className={`tab-btn${linkMode ? ' active' : ''}`}
+                  onClick={() => { setLinkMode(true); setNameError(null); }}
+                >
+                  I HAVE A CODE
+                </button>
+              </div>
+            )}
+            {!linkMode ? (
+              <>
+                <label htmlFor="identity-name">WHO'S PLAYING?</label>
+                <input
+                  id="identity-name"
+                  className="name-input"
+                  value={draftName}
+                  maxLength={10}
+                  placeholder="ENTER NAME"
+                  spellCheck={false}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="characters"
+                  onChange={(ev) => {
+                    setDraftName(ev.target.value);
+                    setNameError(null);
+                  }}
+                  onKeyDown={(ev) => {
+                    if (ev.key === 'Enter') {
+                      ev.preventDefault();
+                      void submit();
+                    }
+                  }}
+                />
+                <span className={`identity-hint${nameError ? ' error' : ''}`}>
+                  {nameError ??
+                    (cleanName(draftName)
+                      ? `You'll appear as ${cleanName(draftName)} on the floor-clears board.`
+                      : 'Enter a name to join the floor-clears board.')}
+                </span>
+              </>
+            ) : (
+              <>
+                <label htmlFor="identity-code">LINK CODE</label>
+                <input
+                  id="identity-code"
+                  className="name-input"
+                  value={linkCode}
+                  maxLength={6}
+                  placeholder="ENTER 6-DIGIT CODE"
+                  inputMode="numeric"
+                  spellCheck={false}
+                  autoComplete="off"
+                  onChange={(ev) => {
+                    setLinkCode(ev.target.value.replace(/\D/g, '').slice(0, 6));
+                    setLinkError(null);
+                  }}
+                  onKeyDown={(ev) => {
+                    if (ev.key === 'Enter') {
+                      ev.preventDefault();
+                      void submit();
+                    }
+                  }}
+                />
+                <span className={`identity-hint${linkError ? ' error' : ''}`}>
+                  {linkError ?? 'Enter the code shown on your other device to restore progress.'}
+                </span>
+              </>
+            )}
           </div>
         )}
 
@@ -244,10 +313,23 @@ export function HowToPlay({
           <button
             className="btn primary"
             onClick={() => void submit()}
-            disabled={savingName || (firstTime && !cleanName(draftName))}
+            disabled={
+              savingName ||
+              linking ||
+              (firstTime &&
+                (linkMode ? !/^[0-9]{6}$/.test(linkCode) : !cleanName(draftName)))
+            }
             autoFocus={!firstTime}
           >
-            {savingName ? 'CHECKING NAME…' : firstTime ? "GOT IT · LET'S PLAY" : 'CLOSE'}
+            {linking
+              ? 'LINKING…'
+              : savingName
+                ? 'CHECKING NAME…'
+                : firstTime
+                  ? linkMode
+                    ? 'LINK & PLAY'
+                    : "GOT IT · LET'S PLAY"
+                  : 'CLOSE'}
           </button>
         </div>
       </div>

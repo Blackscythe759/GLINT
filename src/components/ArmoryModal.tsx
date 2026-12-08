@@ -209,8 +209,11 @@ export function ArmoryModal({
                 </div>
               </div>
 
-              <div className="upg-grid">
-                {ARROW_UPGRADES.map((u) => {
+              {(['health', 'attack', 'defence'] as const).map((cat) => (
+                <div key={cat} className="upg-category">
+                  <h3 className="upg-cat-title">{cat.toUpperCase()}</h3>
+                  <div className="upg-grid">
+                    {ARROW_UPGRADES.filter((u) => u.category === cat).map((u) => {
                   const lv = profile.arrow[u.id] || 0;
                   const maxed = lv >= u.maxLevel;
                   const cost = maxed ? 0 : upgradeCost(u, lv);
@@ -247,7 +250,9 @@ export function ArmoryModal({
                     </div>
                   );
                 })}
-              </div>
+                  </div>
+                </div>
+              ))}
             </>
           )}
 

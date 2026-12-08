@@ -54,6 +54,14 @@ const MAX_WAKES = 48;
 
 let nextEnemyId = 1;
 
+export const SKIN_COLORS: Record<string, string> = {
+  default: '#fde68a',
+  abyss: '#60a5fa',
+  solar: '#fbbf24',
+  void: '#a78bfa',
+  omega: '#f87171',
+};
+
 function floorTip(n: number): string {
   const k = Math.floor((n - 1) / 5);
   if (k >= 1 && k < ROSTER_COUNT && ROSTER_UNLOCK_FLOOR[k] === n) return `NEW ENEMY · ${ENEMY_INFO[k].name}`;
@@ -127,6 +135,7 @@ function createWorld(
       readyPulse: 0,
       thrust: 0,
       visualTier: demo ? 0 : stats.visualTier,
+      skin: demo ? COL.player : (SKIN_COLORS[profile.skin] || COL.player),
       skillCd: 0,
       skillMaxCd,
       aegisT: 0,
@@ -2471,12 +2480,13 @@ export class Game {
     interval: number;
     cap: number;
   } {
-    const speedMul = 1 + 0.012 * (n - 1);
-    const windupMul = clamp(1 - 0.005 * (n - 1), 0.55, 1);
-    const eliteChance = n < 11 ? 0 : clamp(0.07 + (n - 11) * 0.007, 0, 0.65);
-    const budget = floorBudget(n, this.density);
-    const interval = Math.max(0.75, 2.5 - 0.024 * n);
-    const cap = Math.max(6, Math.round(Math.min(48, 7 + 0.45 * n) * this.density));
+    const f = n <= 100 ? n : 100 + (n - 100) * 2;
+    const speedMul = 1 + 0.012 * (f - 1);
+    const windupMul = clamp(1 - 0.005 * (f - 1), 0.55, 1);
+    const eliteChance = f < 11 ? 0 : clamp(0.07 + (f - 11) * 0.007, 0, 0.65);
+    const budget = floorBudget(f, this.density);
+    const interval = Math.max(0.75, 2.5 - 0.024 * f);
+    const cap = Math.max(6, Math.round(Math.min(48, 7 + 0.45 * f) * this.density));
     return { speedMul, windupMul, eliteChance, budget, interval, cap };
   }
 
@@ -2608,7 +2618,7 @@ export class Game {
         floor: this.wave,
       });
       this.fx.banner(
-        this.wave === MAX_FLOOR ? `FLOOR 100 · FINAL BOSS` : `FLOOR ${this.wave} · BOSS`,
+        this.wave === MAX_FLOOR ? `FLOOR ${MAX_FLOOR} · FINAL BOSS` : `FLOOR ${this.wave} · BOSS`,
         data.name,
         data.color,
         '#ffffff',

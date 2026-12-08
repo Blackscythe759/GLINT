@@ -8,7 +8,7 @@ import { MAX_CLEARS, MAX_FLOOR, SECTORS } from './game/config';
 import { Game } from './game/game';
 import { Hud, type HudElements } from './game/hud';
 import { fmt } from './game/math';
-import { ACHIEVEMENTS, countAffordableActions, type ProfileData } from './game/progression';
+import { ACHIEVEMENTS, countAffordableActions, type ProfileData, type SkillId } from './game/progression';
 import * as store from './game/storage';
 import * as cloud from './game/cloud';
 import type { SaveNameResult } from './game/cloud';
@@ -259,6 +259,7 @@ function TitleScreen({
   onChangeStartFloor,
   onPlay,
   onOpenArmory,
+  onOpenShop,
   onOpenHowTo,
   onToggleScores,
   onSaveName,
@@ -289,6 +290,7 @@ function TitleScreen({
   onChangeStartFloor: (floor: number) => void;
   onPlay: () => void;
   onOpenArmory: (tab: ArmoryTab) => void;
+  onOpenShop: () => void;
   onOpenHowTo: () => void;
   onToggleScores: () => void;
   onSaveName: (name: string) => Promise<SaveNameResult>;
@@ -440,11 +442,17 @@ function TitleScreen({
             </span>
             <h1>GLINT</h1>
           </div>
-          <p className="tagline">100 STAGES · FORGE YOUR ARROW · MASTER YOUR SKILLS</p>
+          <p className="tagline">200 STAGES · FORGE YOUR ARROW · MASTER YOUR SKILLS</p>
 
           <button className="btn primary big" onClick={onPlay} autoFocus>
             PLAY FLOOR {startFloor}
           </button>
+
+          {profile.unlockedFloor >= 101 && (
+            <button className="btn" onClick={onOpenShop}>
+              SHOP (FLOOR 101+)
+            </button>
+          )}
 
           <div className="floor-picker" role="group" aria-label="Select floor">
             {maxUnlocked >= 6 && (
@@ -865,6 +873,7 @@ export default function App() {
   const [fullscreen, setFullscreen] = useState(false);
   const [showScores, setShowScores] = useState(false);
   const [armoryModal, setArmoryModal] = useState<{ open: boolean; tab: ArmoryTab }>({ open: false, tab: 'arrow' });
+  const [shopOpen, setShopOpen] = useState(false);
   const [guide, setGuide] = useState<{ open: boolean; first: boolean }>(() => {
     const seen = store.loadSettings().onboarded;
     return { open: !seen, first: !seen };
@@ -1768,6 +1777,7 @@ export default function App() {
           onChangeStartFloor={setStartFloor}
           onPlay={play}
           onOpenArmory={openArmory}
+          onOpenShop={() => setShopOpen(true)}
           onOpenHowTo={openGuide}
           onToggleScores={() => {
             audio.unlock();
@@ -1787,6 +1797,67 @@ export default function App() {
           linkBusy={linkBusy}
           linkMsg={linkMsg}
         />
+      )}
+
+      {shopOpen && (
+        <div className="modal-backdrop" onClick={() => setShopOpen(false)}>
+          <div className="modal shop-modal" onClick={(e) => e.stopPropagation()}>
+            <h2>SHOP (FLOOR 101+)</h2>
+            <p className="shop-note">High-cost cosmetics and skill tomes. Cores: {profile.shopCurrency}</p>
+            <div className="shop-grid">
+              {[
+                { id: 'abyss', name: 'Abyss Skin', cost: 8, type: 'skin' },
+                { id: 'solar', name: 'Solar Skin', cost: 12, type: 'skin' },
+                { id: 'void', name: 'Void Skin', cost: 18, type: 'skin' },
+                { id: 'omega', name: 'Omega Skin', cost: 25, type: 'skin' },
+              ].map((item) => (
+                <div key={item.id} className="shop-item">
+                  <b>{item.name}</b>
+                  <span>{item.cost} ✦</span>
+                  <button
+                    className="btn small"
+                    disabled={profile.shopCurrency < item.cost && !profile.ownedSkins.includes(item.id)}
+                    onClick={() => {
+                      if (profile.ownedSkins.includes(item.id)) {
+                        const next = { ...profile, skin: item.id };
+                        setProfile(next); store.saveProfile(next);
+                      } else if (profile.shopCurrency >= item.cost) {
+                        const next = { ...profile, shopCurrency: profile.shopCurrency - item.cost, ownedSkins: [...profile.ownedSkins, item.id], skin: item.id };
+                        setProfile(next); store.saveProfile(next);
+                      }
+                    }}
+                  >
+                    {profile.ownedSkins.includes(item.id) ? (profile.skin === item.id ? 'EQUIPPED' : 'EQUIP') : 'BUY'}
+                  </button>
+                </div>
+              ))}
+              {[
+                { id: 'rift_step', name: 'Rift Step Tome', cost: 10 },
+                { id: 'quantum_guard', name: 'Quantum Guard Tome', cost: 12 },
+                { id: 'iron_will', name: 'Iron Will Tome', cost: 14 },
+                { id: 'abyss_heart', name: 'Abyss Heart Tome', cost: 20 },
+              ].map((item) => (
+                <div key={item.id} className="shop-item">
+                  <b>{item.name}</b>
+                  <span>{item.cost} ✦</span>
+                  <button
+                    className="btn small"
+                    disabled={profile.shopCurrency < item.cost || profile.skills[item.id as SkillId] > 0}
+                    onClick={() => {
+                      if (profile.shopCurrency >= item.cost && !(profile.skills[item.id as SkillId] > 0)) {
+                        const next = { ...profile, shopCurrency: profile.shopCurrency - item.cost, skills: { ...profile.skills, [item.id]: 1 } };
+                        setProfile(next); store.saveProfile(next);
+                      }
+                    }}
+                  >
+                    {profile.skills[item.id as SkillId] > 0 ? 'OWNED' : 'BUY'}
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button className="btn" onClick={() => setShopOpen(false)}>CLOSE</button>
+          </div>
+        </div>
       )}
 
       {briefing && !armoryModal.open && (

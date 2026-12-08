@@ -973,6 +973,120 @@ function drawRosterEnemy(ctx: CanvasRenderingContext2D, e: Enemy, t: number): vo
       ctx.stroke();
       break;
     }
+    case ENEMY.ORBITER: {
+      ctx.rotate(e.rot);
+      ctx.beginPath();
+      ctx.arc(0, 0, 15, 0, TAU);
+      fill('33');
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, TAU);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0, 21, e.age, e.age + 4.4);
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      break;
+    }
+    case ENEMY.TETHER: {
+      ctx.rotate(e.age * 0.9);
+      polygon(ctx, 16, 4, 0);
+      fill('2e');
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 9, 0, TAU);
+      ctx.setLineDash([3, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      break;
+    }
+    case ENEMY.SHIELDER: {
+      ctx.rotate(e.age * 0.7);
+      polygon(ctx, 20, 6, 0);
+      fill('2e');
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 13, 0, TAU);
+      ctx.lineWidth = 1.4;
+      ctx.strokeStyle = '#d1fae5';
+      ctx.stroke();
+      break;
+    }
+    case ENEMY.SEEKER: {
+      ctx.rotate(e.rot);
+      ctx.beginPath();
+      ctx.moveTo(18, 0);
+      ctx.lineTo(-10, 7);
+      ctx.lineTo(-5, 0);
+      ctx.lineTo(-10, -7);
+      ctx.closePath();
+      fill('55');
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(5, 0, 3, 0, TAU);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      break;
+    }
+    case ENEMY.NOVA: {
+      ctx.rotate(e.age * 0.5);
+      star(ctx, 0, 0, 19, 0.55, 8, 0);
+      fill('33');
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, TAU);
+      ctx.fillStyle = '#fff7cc';
+      ctx.fill();
+      break;
+    }
+    case ENEMY.MIMIC: {
+      ctx.rotate(e.rot);
+      ctx.beginPath();
+      ctx.moveTo(16, 0);
+      ctx.lineTo(0, 10);
+      ctx.lineTo(-16, 0);
+      ctx.lineTo(0, -10);
+      ctx.closePath();
+      fill('44');
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, TAU);
+      ctx.strokeStyle = '#ede9fe';
+      ctx.stroke();
+      break;
+    }
+    case ENEMY.TESLA: {
+      ctx.rotate(e.age * 1.3);
+      polygon(ctx, 17, 4, 0);
+      fill('2e');
+      ctx.stroke();
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * TAU;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 6, Math.sin(a) * 6);
+        ctx.lineTo(Math.cos(a) * 15, Math.sin(a) * 15);
+        ctx.strokeStyle = '#cffafe';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+      break;
+    }
+    case ENEMY.RAVAGER: {
+      ctx.rotate(e.rot * 0.6);
+      polygon(ctx, 29, 7, 0);
+      fill('33');
+      ctx.lineWidth = 3.6;
+      ctx.stroke();
+      polygon(ctx, 19, 7, Math.PI / 7);
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#fee2e2';
+      ctx.stroke();
+      polygon(ctx, 9, 4, e.age);
+      fill('cc');
+      break;
+    }
     default: {
       // WARDEN
       ctx.rotate(e.rot * 0.5);
@@ -1142,7 +1256,7 @@ function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, t: number): void {
     }
 
     playerPath(ctx);
-    ctx.fillStyle = COL.player;
+    ctx.fillStyle = p.skin || COL.player;
     ctx.fill();
     ctx.lineWidth = 1.7;
     ctx.lineJoin = 'round';

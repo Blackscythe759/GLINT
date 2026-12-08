@@ -1,7 +1,7 @@
 import { getBossEncounter, type BossEncounter } from './bosses';
 
-const SPECIAL_BOSS_FLOORS = new Set([25, 50, 75, 100]);
-import { ST } from './config';
+const SPECIAL_BOSS_FLOORS = new Set([25, 50, 75, 100, 125, 150, 175, 200]);
+import { ST, MAX_FLOOR } from './config';
 import { TAU, angleLerp, clamp, damp, segCircle } from './math';
 import type { AudioEngine } from './audio';
 import type { Fx } from './fx';
@@ -62,13 +62,24 @@ export function executeBossSignature(c: BossCombat, e: Enemy, encounter: BossEnc
   const w = c.world;
   const p = w.player;
   const aim = Math.atan2(p.y - e.y, p.x - e.x);
-  const a0 = e.atk * .43;
+  const jitter = c.floor >= 101 ? (Math.random() - 0.5) * 0.9 : 0;
+  const a0 = e.atk * .43 + jitter;
   // early bosses are slower and sparser so the first duels are readable
   const early = 0.72 + Math.min(1, c.floor / 30) * 0.28;
   const speed = (300 + c.floor * 1.5) * (e.overloaded ? 1.45 : 1) * early;
   const again = (t: number, fn: () => void) => c.later(t, () => { if (e.alive) fn(); });
   e.lastAttack = encounter.id;
   switch (encounter.id) {
+    case 'rift-strike':
+    case 'quantum-split':
+    case 'iron-siege':
+    case 'void-leech':
+    case 'storm-totem':
+    case 'frost-pack':
+    case 'blood-orbit':
+    case 'crystal-bastion':
+    case 'shadow-mantis':
+    case 'abyss-titan':
     case 'twin-lunge':
     case 'zigzag-dive':
       e.atkStep = encounter.id === 'twin-lunge' ? 2 : 3;
@@ -124,6 +135,16 @@ export function executeBossSignature(c: BossCombat, e: Enemy, encounter: BossEnc
       ring(c, e, 20, a0, 190, true, true, .38);
       if (e.phase) again(.65, () => ring(c, e, 20, a0 + 1.2, 225, true, true, -.3));
       break;
+    case 'nebula-bend':
+    case 'chrono-shatter':
+    case 'magma-floor':
+    case 'void-pull':
+    case 'solar-downpour2':
+    case 'abyssal-kraken2':
+    case 'seraph-flame2':
+    case 'hyperion-rail2':
+    case 'eclipse-avatar2':
+    case 'omega-apoc':
     case 'prism-lattice':
       for (let i = 0; i < 3; i++) {
         const a = a0 + i * TAU / 3;
@@ -212,7 +233,7 @@ export function updateBoss(c: BossCombat, e: Enemy, dt: number, active: boolean)
   const encounter = getBossEncounter(c.floor)!;
   const p = c.world.player;
   const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
-  const finalBoss = c.floor === 100;
+  const finalBoss = c.floor === MAX_FLOOR;
   const special = SPECIAL_BOSS_FLOORS.has(c.floor);
   let desiredPhase = finalBoss ? (e.hp <= e.maxHp * .25 ? 3 : e.hp <= e.maxHp * .5 ? 2 : e.hp <= e.maxHp * .75 ? 1 : 0)
     : e.hp <= e.maxHp * .5 ? 1 : 0;
@@ -244,7 +265,29 @@ export function updateBoss(c: BossCombat, e: Enemy, dt: number, active: boolean)
       c.audio.shoot();
     }
   }
-  const tempo = (1 + e.phase * .12) * (e.overloaded ? 2 : 1) * (0.6 + Math.min(1, c.floor / 40) * 0.4);
+  // Boss ultimate (floors 101+): a one-time devastating burst below 35% HP.
+  if (c.floor >= 101 && !e.ultUsed && e.hp > 0 && e.hp <= e.maxHp * 0.35) {
+    e.ultUsed = true;
+    const ordinal = Math.max(0, Math.floor(c.floor / 5) - 1);
+    const shapes: BossHazard['shape'][] = ['gravity', 'slow', 'circle', 'line'];
+    const shape = shapes[ordinal % shapes.length];
+    const rings = 2 + (ordinal % 3);
+    c.fx.banner('BOSS ULTIMATE', e.name, e.color, '#ffffff', 0.2, 46, 2.2);
+    c.fx.shake(0.9);
+    c.fx.flash = Math.max(c.fx.flash, 0.6);
+    c.audio.bossPhase();
+    for (let i = 0; i < rings; i++) {
+      c.later(i * 0.3, () => {
+        if (!e.alive) return;
+        ring(c, e, 20 + ordinal % 8, e.age + i * 0.7, 300 + c.floor + ordinal * 2, true, i % 2 === 1, 0.4 + (ordinal % 5) * 0.1);
+        c.fx.ring(e.x, e.y, e.color, e.r, e.r + 200 + i * 50 + ordinal * 5, 0.5, 6);
+        c.audio.shoot();
+      });
+    }
+    mark(c, e, shape, e.x, e.y, 220 + (ordinal % 4) * 20, 1.0, 2.2);
+  }
+  const tempoBase = (1 + e.phase * .12) * (e.overloaded ? 2 : 1) * (0.6 + Math.min(1, c.floor / 40) * 0.4);
+  const tempo = c.floor >= 101 ? tempoBase * (0.85 + Math.random() * 0.3) : tempoBase;
   const charging = encounter.id === 'twin-lunge' || encounter.id === 'zigzag-dive';
   switch (e.state) {
     case ST.SPAWN:

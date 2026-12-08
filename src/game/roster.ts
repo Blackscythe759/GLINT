@@ -311,6 +311,127 @@ export function updateRosterEnemy(c: RosterCtx, e: Enemy, dt: number, active: bo
         }
       }
       break;
+    case ENEMY.ORBITER: {
+      // Circles the player at a fixed radius, releasing ring volleys.
+      const orbit = e.seed + e.age * 1.4;
+      const tx = p.x + Math.cos(orbit) * 170;
+      const ty = p.y + Math.sin(orbit) * 170;
+      steer((tx - e.x) * 2.4, (ty - e.y) * 2.4, 4);
+      e.rot = orbit + Math.PI / 2;
+      if (active && e.shootT <= 0) {
+        const n = 6 + (e.atk % 3);
+        for (let i = 0; i < n; i++) c.shot(e.x, e.y, e.age + (i / n) * TAU, 210 + c.floor, e.color, 5.4);
+        e.atk++;
+        c.audio.shoot();
+        e.shootT = 1.9 * c.windup;
+      }
+      break;
+    }
+    case ENEMY.TETHER: {
+      kite(250, 0.5);
+      if (active && e.shootT <= 0) {
+        c.hazard({
+          ownerId: e.id,
+          shape: 'slow',
+          x: clamp(p.x, 60, w.w - 60),
+          y: clamp(p.y, 60, w.h - 60),
+          x2: 0,
+          y2: 0,
+          r: 92,
+          warning: 0.55,
+          duration: 2.6,
+          color: e.color,
+          burst: 0,
+        });
+        c.audio.shoot();
+        e.shootT = 2.7 * c.windup;
+      }
+      break;
+    }
+    case ENEMY.SHIELDER: {
+      kite(300, 0.4);
+      if (active && e.shootT <= 0) {
+        for (const o of w.enemies) {
+          if (!o.alive || o.id === e.id) continue;
+          if (Math.hypot(o.x - e.x, o.y - e.y) < 220) o.hp = Math.min(o.maxHp, o.hp + 1.2);
+        }
+        w.arcs.push({ x1: e.x, y1: e.y, x2: p.x, y2: p.y, life: 0.3, maxLife: 0.3, color: e.color });
+        c.shot(e.x, e.y, Math.atan2(dy, dx), 200, e.color, 6.5, { homing: 1.2 });
+        c.audio.shoot();
+        e.shootT = 2.5 * c.windup;
+      }
+      break;
+    }
+    case ENEMY.SEEKER: {
+      kite(330, 0.6);
+      if (active && e.shootT <= 0) {
+        c.shot(e.x, e.y, Math.atan2(dy, dx), 230, e.color, 5.8, { homing: 2.4 });
+        c.shot(e.x, e.y, Math.atan2(dy, dx) + 0.4, 210, e.color, 5.2, { homing: 1.8 });
+        c.audio.shoot();
+        e.shootT = 1.7 * c.windup;
+      }
+      break;
+    }
+    case ENEMY.NOVA: {
+      kite(190, 0.9);
+      if (active && e.shootT <= 0) {
+        const n = 10;
+        for (let i = 0; i < n; i++) c.shot(e.x, e.y, (i / n) * TAU + e.age * 0.4, 240 + c.floor, e.color, 5.6);
+        c.fx.ring(e.x, e.y, e.color, e.r, e.r + 90, 0.4, 3);
+        c.audio.boom();
+        e.shootT = 2.2 * c.windup;
+      }
+      break;
+    }
+    case ENEMY.MIMIC: {
+      steer((dx / d) * sp, (dy / d) * sp, 3.4);
+      face(7);
+      if (active && e.shootT <= 0) {
+        const a = rand(TAU);
+        c.fx.burst(e.x, e.y, e.color, 10, 260, 0.3, 1.6);
+        e.x = clamp(p.x + Math.cos(a) * 150, e.r + 6, w.w - e.r - 6);
+        e.y = clamp(p.y + Math.sin(a) * 150, e.r + 6, w.h - e.r - 6);
+        e.vx = 0;
+        e.vy = 0;
+        c.fx.burst(e.x, e.y, e.color, 10, 260, 0.3, 1.6);
+        c.shot(e.x, e.y, Math.atan2(dy, dx), shotSpeed, e.color, 5.6);
+        c.audio.shoot();
+        e.shootT = 2.2 * c.windup;
+      }
+      break;
+    }
+    case ENEMY.TESLA: {
+      kite(300, 0.7);
+      if (active && e.shootT <= 0) {
+        c.hazard({
+          ownerId: e.id,
+          shape: 'line',
+          x: e.x,
+          y: e.y,
+          x2: p.x,
+          y2: p.y,
+          r: 26,
+          warning: 0.55,
+          duration: 0.35,
+          color: e.color,
+          burst: 0,
+        });
+        c.audio.shoot();
+        e.shootT = 2.1 * c.windup;
+      }
+      break;
+    }
+    case ENEMY.RAVAGER: {
+      steer((dx / d) * sp, (dy / d) * sp, 1.6);
+      e.rot += dt * 0.4;
+      if (active && e.t > 1.1 * c.windup && d < 240) {
+        e.state = ST.SLAM;
+        e.t = 0;
+        e.slamR = 210;
+        c.audio.fuse();
+      }
+      break;
+    }
     default: // MITE, SPLITTER, CARRIER, SWARM, LEECH
       steer((dx / d) * sp, (dy / d) * sp, e.type === ENEMY.LEECH ? 4 : 2.6);
       face(6);

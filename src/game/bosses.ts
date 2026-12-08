@@ -4,7 +4,11 @@ export type BossSignature =
   | 'twin-lunge' | 'shard-fans' | 'arc-mines' | 'solar-cross' | 'crescent-sweep'
   | 'cinder-cage' | 'zigzag-dive' | 'tidal-walls' | 'echo-mirror' | 'abyss-spiral'
   | 'prism-lattice' | 'storm-tethers' | 'ember-meteors' | 'shadow-steps' | 'time-mines'
-  | 'solar-rain' | 'gravity-well' | 'phoenix-orbit' | 'rail-predictions' | 'eclipse-event';
+  | 'solar-rain' | 'gravity-well' | 'phoenix-orbit' | 'rail-predictions' | 'eclipse-event'
+  | 'rift-strike' | 'quantum-split' | 'iron-siege' | 'void-leech' | 'storm-totem'
+  | 'frost-pack' | 'blood-orbit' | 'crystal-bastion' | 'shadow-mantis' | 'abyss-titan'
+  | 'nebula-bend' | 'chrono-shatter' | 'magma-floor' | 'void-pull' | 'solar-downpour2'
+  | 'abyssal-kraken2' | 'seraph-flame2' | 'hyperion-rail2' | 'eclipse-avatar2' | 'omega-apoc';
 
 export interface BossAbility {
   name: string;
@@ -121,6 +125,16 @@ const MINI_DOSSIERS: readonly Dossier[] = [
     ],
     tip: 'Move outward through the gap before the spiral collapses toward the core.',
   },
+  { id: 'rift-strike', description: 'A phase-shifting hunter that strikes between your dashes.', abilities: [{ name: 'Phase Strike', description: 'Teleports behind you and lunges twice.' }, { name: 'Rift Wake', description: 'Leaves a damaging rift along its path.' }], tip: 'Track its silhouette and strike on recovery.' },
+  { id: 'quantum-split', description: 'A phantom that divides into two ghosts.', abilities: [{ name: 'Quantum Twin', description: 'Splits into two copies; only one is real.' }, { name: 'Probability Collapse', description: 'The false copy detonates on contact.' }], tip: 'Strike the brighter copy.' },
+  { id: 'iron-siege', description: 'A siege engine wrapped in thick armor.', abilities: [{ name: 'Siege Shell', description: 'Reduces incoming damage until the shell breaks.' }, { name: 'Heavy Slam', description: 'A wide telegraphed slam.' }], tip: 'Break the armor, then press the core.' },
+  { id: 'void-leech', description: 'A parasite that drains your dash charge.', abilities: [{ name: 'Charge Drain', description: 'Steals a dash charge on hit.' }, { name: 'Leech Beam', description: 'A slow tracking beam.' }], tip: 'Keep your distance.' },
+  { id: 'storm-totem', description: 'An oracle that summons thunder totems.', abilities: [{ name: 'Totem Summon', description: 'Spawns totems that chain lightning.' }, { name: 'Stormcaller', description: 'Empowers nearby totems.' }], tip: 'Destroy the totems first.' },
+  { id: 'frost-pack', description: 'A cryo hound that slows on contact.', abilities: [{ name: 'Frost Bite', description: 'Slows you for several seconds.' }, { name: 'Pack Howl', description: 'Summons two flankers.' }], tip: 'Dash away before frost stacks.' },
+  { id: 'blood-orbit', description: 'A crimson satellite that tightens its orbit.', abilities: [{ name: 'Tightening Orbit', description: 'Orbit radius shrinks as health drops.' }, { name: 'Crimson Burst', description: 'A radial burst on phase change.' }], tip: 'Keep moving.' },
+  { id: 'crystal-bastion', description: 'A refracting bastion that bounces shards.', abilities: [{ name: 'Refraction', description: 'Shards bounce off its facets.' }, { name: 'Crystal Wall', description: 'Creates a wall of crystals.' }], tip: 'Aim for the gaps.' },
+  { id: 'shadow-mantis', description: 'A blade-armed stalker that strikes from behind.', abilities: [{ name: 'Rear Strike', description: 'Dashes behind you and slashes.' }, { name: 'Blade Fan', description: 'A fan of blades forward.' }], tip: 'Watch your rear.' },
+  { id: 'abyss-titan', description: 'The final herald of the 200th floor.', abilities: [{ name: 'Titan Slam', description: 'Arena-wide slam with safe gaps.' }, { name: 'Abyss Ring', description: 'An inward collapsing ring.' }], tip: 'Stay calm and strike the gaps.' },
 ];
 
 const LEVEL_DOSSIERS: readonly Dossier[] = [
@@ -214,9 +228,19 @@ const LEVEL_DOSSIERS: readonly Dossier[] = [
     ],
     tip: 'Cross one ring at a time. Save your dash for the opposing ring and strike during recovery.',
   },
+  { id: 'nebula-bend', description: 'A sovereign that bends space.', abilities: [{ name: 'Space Bend', description: 'Distorts the arena edges.' }, { name: 'Nebula Burst', description: 'A radial nebula burst.' }], tip: 'Break the distortion field first.' },
+  { id: 'chrono-shatter', description: 'A destroyer that shatters time.', abilities: [{ name: 'Time Shatter', description: 'Freezes your dashes briefly.' }, { name: 'Chrono Blast', description: 'A delayed blast.' }], tip: 'Keep moving and never stop.' },
+  { id: 'magma-floor', description: 'A heart that burns the floor.', abilities: [{ name: 'Molten Floor', description: 'Burns safe tiles away.' }, { name: 'Magma Core', description: 'A core eruption.' }], tip: 'Stay on the safe tiles.' },
+  { id: 'void-pull', description: 'An emperor that pulls you in.', abilities: [{ name: 'Void Pull', description: 'Drags you toward the core.' }, { name: 'Void Ring', description: 'An inward ring.' }], tip: 'Dash outward to escape.' },
+  { id: 'solar-downpour2', description: 'An apex that rains sunfire.', abilities: [{ name: 'Solar Cascade', description: 'Curtains of flame from above.' }, { name: 'Dusk Reversal', description: 'An answering curtain from below.' }], tip: 'Keep moving and let your shield soak.' },
+  { id: 'abyssal-kraken2', description: 'A kraken with chaining tentacles.', abilities: [{ name: 'Tentacle Chain', description: 'Lightning chains between tentacles.' }, { name: 'Maw Pull', description: 'A pull toward the maw.' }], tip: 'Arc Lightning pays off here.' },
+  { id: 'seraph-flame2', description: 'A seraph with spiraling holy flame.', abilities: [{ name: 'Holy Spiral', description: 'Flame spirals outward.' }, { name: 'Starfire', description: 'A starfire fan.' }], tip: 'Weave between the spokes.' },
+  { id: 'hyperion-rail2', description: 'An overlord that leads its shots.', abilities: [{ name: 'Overlord Rail', description: 'Marks rail lanes toward you.' }, { name: 'Vector Hunt', description: 'A fast aimed fan.' }], tip: 'Change heading when marked.' },
+  { id: 'eclipse-avatar2', description: 'An avatar that alternates light and void.', abilities: [{ name: 'Avatar Eclipse', description: 'Paired solar and void rings.' }, { name: 'Totality Surge', description: 'Armor reforms at thresholds.' }], tip: 'Cross one ring at a time.' },
+  { id: 'omega-apoc', description: 'The final lord of the 200th floor.', abilities: [{ name: 'Apocalypse', description: 'Everything at once.' }, { name: 'Final Verdict', description: 'A final strike on all.' }], tip: 'Stay calm and strike the gaps.' },
 ];
 
-export const BOSS_ENCOUNTERS: readonly BossEncounter[] = Array.from({ length: 20 }, (_, ordinal) => {
+export const BOSS_ENCOUNTERS: readonly BossEncounter[] = Array.from({ length: 40 }, (_, ordinal) => {
   const major = ordinal % 2 === 1;
   const index = Math.floor(ordinal / 2);
   const floor = (ordinal + 1) * 5;
@@ -246,6 +270,11 @@ const SHAPES = [
   [2, .31, .66], [12, .79, .01], [6, .41, .60], [9, .40, .08],
   [3, .26, .88], [7, .61, .35], [4, .85, .02], [5, .40, .52],
   [8, .82, .13], [3, .25, .10], [7, .36, .70], [10, .56, .44],
+  [4, .44, .22], [6, .55, .14], [5, .66, .09], [7, .33, .41],
+  [9, .28, .73], [3, .72, .05], [8, .47, .31], [11, .61, .19],
+  [4, .39, .55], [6, .80, .04], [5, .27, .68], [7, .58, .26],
+  [10, .43, .37], [3, .69, .12], [8, .35, .63], [12, .50, .07],
+  [6, .52, .18], [4, .77, .06], [9, .30, .59], [5, .64, .24],
 ] as const;
 
 export function bossOutline(silhouette: number, radius = 80): [number, number][] {

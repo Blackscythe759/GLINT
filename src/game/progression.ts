@@ -14,9 +14,19 @@ export type SkillId =
   | 'tidal_guard'
   | 'phoenix_rebirth'
   | 'railstorm'
-  | 'eclipse_heart';
+  | 'eclipse_heart'
+  | 'rift_step'
+  | 'quantum_guard'
+  | 'iron_will'
+  | 'void_siphon'
+  | 'storm_call'
+  | 'frost_aura'
+  | 'blood_pact'
+  | 'crystal_shield'
+  | 'shadow_cloak'
+  | 'abyss_heart';
 
-export type UltimateId = 'ult_starfall' | 'ult_singularity' | 'ult_cathedral' | 'ult_judgement';
+export type UltimateId = 'ult_starfall' | 'ult_singularity' | 'ult_cathedral' | 'ult_judgement' | 'ult_rift' | 'ult_chronos' | 'ult_apocalypse' | 'ult_omega';
 
 export interface ArrowUpgradeDef {
   id: ArrowStatId;
@@ -62,8 +72,14 @@ export interface ProfileData {
   ultimates: Record<UltimateId, number>;
   /** up to three skills travel with the player */
   equippedSkills: SkillId[];
+  /** separate shop currency earned from boss defeats */
+  shopCurrency: number;
   /** one ultimate, changeable at any time */
   equippedUltimate: UltimateId | null;
+  /** selected cosmetic skin id */
+  skin: string;
+  /** owned cosmetic skin ids */
+  ownedSkins: string[];
   achievements: string[];
   stats: {
     totalKills: number;
@@ -326,6 +342,16 @@ export const SKILLS: readonly SkillDef[] = [
     summary: 'Your score multiplier no longer decays below a floor. Taking a hit still resets it.',
     describeLevel: (lv) => `Multiplier never decays below ×${Math.min(5, 1 + lv)}`,
   },
+  { id: 'rift_step', name: 'RIFT STEP', slot: 'skill', tag: 'PHASE DASH', color: '#60a5fa', maxLevel: 5, unlockFloor: 110, costs: [0, 420, 650, 900, 1200], summary: 'Your dash briefly phases through enemies.', describeLevel: (lv) => `${(0.3 + lv * 0.1).toFixed(1)}s phase · +${lv * 5}% speed` },
+  { id: 'quantum_guard', name: 'QUANTUM GUARD', slot: 'skill', tag: 'PROBABILITY SHIELD', color: '#c084fc', maxLevel: 5, unlockFloor: 120, costs: [0, 450, 690, 950, 1280], summary: 'A chance to ignore a hit.', describeLevel: (lv) => `${Math.min(40, 10 + lv * 6)}% dodge chance` },
+  { id: 'iron_will', name: 'IRON WILL', slot: 'skill', tag: 'DAMAGE REDUCTION', color: '#cbd5e1', maxLevel: 5, unlockFloor: 130, costs: [0, 480, 730, 1000, 1350], summary: 'Reduces damage taken.', describeLevel: (lv) => `${Math.min(40, 8 + lv * 6)}% less damage` },
+  { id: 'void_siphon', name: 'VOID SIPHON', slot: 'skill', tag: 'LIFE STEAL', color: '#818cf8', maxLevel: 5, unlockFloor: 140, costs: [0, 510, 770, 1050, 1420], summary: 'Heals on kill.', describeLevel: (lv) => `+${(0.5 + lv * 0.3).toFixed(1)} HP per 10 kills` },
+  { id: 'storm_call', name: 'STORM CALL', slot: 'skill', tag: 'LIGHTNING AURA', color: '#38bdf8', maxLevel: 5, unlockFloor: 150, costs: [0, 540, 810, 1100, 1490], summary: 'Periodic lightning around you.', describeLevel: (lv) => `${(1.2 + lv * 0.2).toFixed(1)}s interval · ${(1 + lv * 0.4).toFixed(1)} dmg` },
+  { id: 'frost_aura', name: 'FROST AURA', slot: 'skill', tag: 'SLOWING FIELD', color: '#93c5fd', maxLevel: 5, unlockFloor: 160, costs: [0, 570, 850, 1150, 1560], summary: 'Slows nearby enemies.', describeLevel: (lv) => `${80 + lv * 10}u radius · ${(0.2 + lv * 0.05).toFixed(2)} slow` },
+  { id: 'blood_pact', name: 'BLOOD PACT', slot: 'skill', tag: 'HIGH RISK', color: '#f87171', maxLevel: 5, unlockFloor: 170, costs: [0, 600, 900, 1220, 1650], summary: 'More damage, less max HP.', describeLevel: (lv) => `+${lv * 8}% damage · -${lv} max HP` },
+  { id: 'crystal_shield', name: 'CRYSTAL SHIELD', slot: 'skill', tag: 'REFLECT', color: '#34d399', maxLevel: 5, unlockFloor: 180, costs: [0, 630, 940, 1280, 1720], summary: 'Reflects bullets while shielded.', describeLevel: (lv) => `${Math.min(60, 20 + lv * 8)}% reflect` },
+  { id: 'shadow_cloak', name: 'SHADOW CLOAK', slot: 'skill', tag: 'STEALTH', color: '#a78bfa', maxLevel: 5, unlockFloor: 190, costs: [0, 660, 980, 1340, 1800], summary: 'Brief invisibility on dash.', describeLevel: (lv) => `${(0.4 + lv * 0.15).toFixed(2)}s cloak` },
+  { id: 'abyss_heart', name: 'ABYSS HEART', slot: 'skill', tag: 'DAMAGE AMP', color: '#ffe49e', maxLevel: 5, unlockFloor: 200, costs: [0, 700, 1040, 1420, 1900], summary: 'Amplifies all damage on low HP.', describeLevel: (lv) => `+${lv * 10}% damage below 30% HP` },
 ];
 
 // ---------------------------------------------------------------- ultimates (floors 25, 50, 75, 100)
@@ -383,6 +409,10 @@ export const ULTIMATES: readonly SkillDef[] = [
     cooldown: (lv) => 55 - lv * 3,
     describeLevel: (lv) => `5 waves (${5 + lv} dmg) · ${20 + lv * 4} final dmg · ${55 - lv * 3}s cooldown`,
   },
+  { id: 'ult_rift', name: 'RIFT COLLAPSE', slot: 'ultimate', tag: 'SPACE TEAR', color: '#60a5fa', maxLevel: 5, unlockFloor: 125, costs: [0, 600, 900, 1250, 1650], summary: 'Tears space, damaging all enemies in a line.', cooldown: (lv) => 58 - lv * 3, describeLevel: (lv) => `Line tear · ${14 + lv * 3} dmg · ${58 - lv * 3}s cooldown` },
+  { id: 'ult_chronos', name: 'CHRONOS VERDICT', slot: 'ultimate', tag: 'TIME STOP', color: '#c084fc', maxLevel: 5, unlockFloor: 150, costs: [0, 660, 980, 1350, 1800], summary: 'Stops time and shatters all.', cooldown: (lv) => 62 - lv * 3, describeLevel: (lv) => `${(4 + lv * 0.4).toFixed(1)}s freeze · ${8 + lv * 2} shatter dmg · ${62 - lv * 3}s cooldown` },
+  { id: 'ult_apocalypse', name: 'APOCALYPSE NOVA', slot: 'ultimate', tag: 'SCREEN WIPE', color: '#f87171', maxLevel: 5, unlockFloor: 175, costs: [0, 720, 1080, 1480, 1950], summary: 'A screen-wide nova that erases everything.', cooldown: (lv) => 66 - lv * 3, describeLevel: (lv) => `${16 + lv * 4} dmg to all · Shield · ${66 - lv * 3}s cooldown` },
+  { id: 'ult_omega', name: 'OMEGA FINALITY', slot: 'ultimate', tag: 'FINAL VERDICT', color: '#ffe49e', maxLevel: 5, unlockFloor: 200, costs: [0, 780, 1180, 1600, 2100], summary: 'The final verdict. Five waves then a devastating strike.', cooldown: (lv) => 70 - lv * 3, describeLevel: (lv) => `5 waves (${6 + lv} dmg) · ${24 + lv * 5} final dmg · ${70 - lv * 3}s cooldown` },
 ];
 
 /**
@@ -668,15 +698,32 @@ export function createDefaultProfile(): ProfileData {
       phoenix_rebirth: 0,
       railstorm: 0,
       eclipse_heart: 0,
+      rift_step: 0,
+      quantum_guard: 0,
+      iron_will: 0,
+      void_siphon: 0,
+      storm_call: 0,
+      frost_aura: 0,
+      blood_pact: 0,
+      crystal_shield: 0,
+      shadow_cloak: 0,
+      abyss_heart: 0,
     },
     ultimates: {
       ult_starfall: 0,
       ult_singularity: 0,
       ult_cathedral: 0,
       ult_judgement: 0,
+      ult_rift: 0,
+      ult_chronos: 0,
+      ult_apocalypse: 0,
+      ult_omega: 0,
     },
     equippedSkills: [],
     equippedUltimate: null,
+    shopCurrency: 0,
+    skin: 'default',
+    ownedSkins: ['default'],
     achievements: [],
     stats: {
       totalKills: 0,

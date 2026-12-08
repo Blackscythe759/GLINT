@@ -34,8 +34,8 @@ const levelOf = (p: ProfileData, def: (typeof SKILLS)[number] | (typeof ULTIMATE
   def.slot === 'skill' ? p.skills[def.id as SkillId] : p.ultimates[def.id as UltimateId];
 
 try {
-  console.log('Roster: 20 bosses, 20 arenas, 20 unique signatures and silhouettes');
-  ok(BOSS_ENCOUNTERS.length === 20, 'Exactly 20 guardians');
+  console.log('Roster: 40 bosses, 40 arenas, 40 unique signatures and silhouettes');
+  ok(BOSS_ENCOUNTERS.length === 40, 'Exactly 40 guardians');
   for (const values of [
     BOSS_ENCOUNTERS.map((b) => b.floor),
     BOSS_ENCOUNTERS.map((b) => b.id),
@@ -45,15 +45,15 @@ try {
     BOSS_ARENAS.map((a) => `${a.pattern}|${a.floor}|${a.border}`),
     BOSS_ARENAS.map((a) => a.name),
   ]) {
-    ok(new Set(values).size === 20, 'No duplicated identity, signature, ability set, sprite or arena');
+    ok(new Set(values).size === 40, 'No duplicated identity, signature, ability set, sprite or arena');
   }
-  ok(!getBossEncounter(0) && !getBossEncounter(101) && !getBossEncounter(105) && !getBossEncounter(6), 'Only the 20 scheduled boss floors resolve');
+  ok(!getBossEncounter(0) && !getBossEncounter(201) && !getBossEncounter(205) && !getBossEncounter(6), 'Only the 40 scheduled boss floors resolve');
 
   console.log('Skills and ultimates are hidden until their boss falls');
   const fresh = createDefaultProfile();
   fresh.shards = 50000;
   store.saveProfile(fresh);
-  ok(countAffordableActions(fresh) === 6, 'only the six arrow upgrades are purchasable on a fresh save');
+  ok(countAffordableActions(fresh) === 9, 'only the nine arrow upgrades are purchasable on a fresh save');
   for (const def of [...SKILLS, ...ULTIMATES]) {
     const id = def.id;
     const res = def.slot === 'skill' ? store.upgradeSkill(id as SkillId) : store.upgradeUltimate(id as UltimateId);
@@ -61,9 +61,9 @@ try {
   }
   ok(store.toggleEquipSkill('arc_chain').equippedSkills.length === 0, 'a hidden skill cannot be equipped');
   ok(store.equipUltimate('ult_starfall').equippedUltimate === null, 'a hidden ultimate cannot be equipped');
-  ok(SKILLS.length === 10 && SKILLS.every((s) => s.unlockFloor % 10 === 0), 'one skill per level boss, floors 10-100');
-  ok(ULTIMATES.map((u) => u.unlockFloor).join() === '25,50,75,100', 'ultimates arrive every 25 floors');
-  ok(new Set([...SKILLS, ...ULTIMATES].map((s) => s.name)).size === 14, 'every unlock has its own name');
+  ok(SKILLS.length === 20 && SKILLS.every((s) => s.unlockFloor % 10 === 0), 'one skill per level boss, floors 10-200');
+  ok(ULTIMATES.map((u) => u.unlockFloor).join() === '25,50,75,100,125,150,175,200', 'ultimates arrive every 25 floors');
+  ok(new Set([...SKILLS, ...ULTIMATES].map((s) => s.name)).size === 28, 'every unlock has its own name');
 
   let result: { wave: number; cleared: boolean; damageTaken: number; wasBoss: boolean; wasMiniBoss: boolean; kills: number; motes: number; slicedBullets: number; bestChain: number; maxMult: number; bossName?: string; bossTip?: string } | null = null;
   game.onFloorClear = (r) => {
@@ -94,7 +94,7 @@ try {
       ok(game.world.bullets.length <= 96 && game.world.hazards.length <= 32, 'projectile and hazard caps respected');
     }
     ok(sawAttack, `${encounter.name} executes ${encounter.id}`);
-    for (const e of [...game.world.enemies]) (game as unknown as { damageEnemyBySkill: (e: unknown, d: number, x: number, y: number, p: number) => void }).damageEnemyBySkill(e, 100000, 100, 100, 0);
+    for (let killPass = 0; killPass < 3; killPass++) for (const e of [...game.world.enemies]) (game as unknown as { damageEnemyBySkill: (e: unknown, d: number, x: number, y: number, p: number) => void }).damageEnemyBySkill(e, 100000, 100, 100, 0);
     game.world.spawns.length = 0;
     frame(360);
     ok(result?.cleared && result.wave === encounter.floor, 'the boss must be defeated before a successful clear');

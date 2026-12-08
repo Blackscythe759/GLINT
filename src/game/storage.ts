@@ -262,6 +262,13 @@ export function loadProfile(): ProfileData {
       equippedUltimate = wantedUlt;
     }
 
+    const skin = typeof p.skin === 'string' ? p.skin : base.skin;
+    const ownedSkins = Array.isArray(p.ownedSkins)
+      ? Array.from(new Set(p.ownedSkins.filter((s): s is string => typeof s === 'string')))
+      : [...base.ownedSkins];
+    if (!ownedSkins.includes(skin)) ownedSkins.push(skin);
+    const shopCurrency = typeof p.shopCurrency === 'number' && p.shopCurrency >= 0 ? Math.floor(p.shopCurrency) : 0;
+
     const clearedFloors = Array.isArray(p.clearedFloors)
       ? Array.from(
           new Set(
@@ -300,6 +307,9 @@ export function loadProfile(): ProfileData {
       ultimates,
       equippedSkills,
       equippedUltimate,
+      skin,
+      ownedSkins,
+      shopCurrency,
       achievements,
       stats: {
         totalKills: levelOf(st.totalKills, 1e9),
@@ -460,6 +470,11 @@ export function commitFloorOutcome(opts: {
   p.shards += breakdown.subtotal;
   p.totalShardsEarned += breakdown.subtotal;
 
+  // Shop currency (cores): earned from boss defeats, including retries.
+  if (opts.cleared && (opts.wasBoss || opts.wasMiniBoss)) {
+    p.shopCurrency += opts.wasBoss ? 3 : 1;
+  }
+
   // Every level boss defeat grants its own skill or ultimate, free at Level 1.
   const newSkills = grantBossSkills(p);
 
@@ -502,6 +517,8 @@ export interface CloudSave {
   ultimates: Record<string, number>;
   equippedSkills: string[];
   equippedUltimate: string | null;
+  ownedSkins?: string[];
+  shopCurrency?: number;
   achievements: string[];
   stats?: {
     totalKills: number;
@@ -539,6 +556,8 @@ export function snapshotSave(): CloudSave {
     ultimates: { ...p.ultimates },
     equippedSkills: [...p.equippedSkills],
     equippedUltimate: p.equippedUltimate,
+    ownedSkins: [...p.ownedSkins],
+    shopCurrency: p.shopCurrency,
     achievements: [...p.achievements],
     stats: { ...p.stats },
     onboarded: s.onboarded,
@@ -586,6 +605,9 @@ export function applySave(save: CloudSave | null | undefined): void {
       typeof save.equippedUltimate === 'string' || save.equippedUltimate === null
         ? (save.equippedUltimate as ProfileData['equippedUltimate'])
         : p.equippedUltimate,
+    skin: p.skin,
+    ownedSkins: Array.from(new Set([...p.ownedSkins, ...(Array.isArray(save.ownedSkins) ? save.ownedSkins.filter((s): s is string => typeof s === 'string') : [])])),
+    shopCurrency: Math.max(p.shopCurrency, typeof save.shopCurrency === 'number' ? save.shopCurrency : 0),
     achievements: Array.from(new Set([...p.achievements, ...(Array.isArray(save.achievements) ? save.achievements.filter((a) => typeof a === 'string') : [])])),
     stats: save.stats && typeof save.stats === 'object' ? {
       totalKills: Math.max(p.stats.totalKills, save.stats.totalKills ?? 0),

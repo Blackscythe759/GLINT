@@ -34,6 +34,8 @@ export interface Player {
   thrust: number;
   /** 0..3 visual upgrade evolution of the arrow */
   visualTier: number;
+  /** cosmetic skin color */
+  skin: string;
   /** active skill cooldown remaining (seconds) */
   skillCd: number;
   skillMaxCd: number;
@@ -100,6 +102,8 @@ export interface Enemy {
   overloaded?: boolean;
   /** how many times this boss has been revived into a new phase (special milestone bosses) */
   reviveCount?: number;
+  /** whether this boss has used its ultimate (floors 101+) */
+  ultUsed?: boolean;
   lastAttack?: string;
 }
 

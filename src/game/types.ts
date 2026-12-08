@@ -98,6 +98,8 @@ export interface Enemy {
   phased?: boolean;
   /** a boss that has fought past its overload time hits faster and denser */
   overloaded?: boolean;
+  /** how many times this boss has been revived into a new phase (special milestone bosses) */
+  reviveCount?: number;
   lastAttack?: string;
 }
 

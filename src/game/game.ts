@@ -303,6 +303,8 @@ function makeEnemy(
   };
 }
 
+const SPECIAL_BOSS_FLOORS = new Set([25, 50, 75, 100]);
+
 export class Game {
   readonly canvas: HTMLCanvasElement;
   readonly ctx: CanvasRenderingContext2D;
@@ -1776,12 +1778,35 @@ export class Game {
 
   private killEnemy(e: Enemy, credit: boolean): void {
     if (!e.alive) return;
+    const isBoss = e.bossKind !== 'none';
+    // Special milestone bosses get a second life: revive into Phase 2 instead of dying.
+    if (isBoss && SPECIAL_BOSS_FLOORS.has(this.wave) && (e.reviveCount ?? 0) < 1) {
+      e.reviveCount = 1;
+      e.alive = true;
+      const newHp = Math.round(e.maxHp * 1.2);
+      e.hp = newHp;
+      e.maxHp = newHp;
+      e.phase = 1;
+      e.overloaded = false;
+      e.armor = e.bossKind === 'boss' ? true : (e.variant === 4 || this.wave >= 55);
+      e.state = ST.CHASE;
+      e.t = 0;
+      e.age = 0;
+      e.flash = 1;
+      e.hitCd = 0;
+      e.kx = 0;
+      e.ky = 0;
+      e.shootT = 1.0;
+      this.fx.banner('PHASE 2', 'REVIVED', e.color, '#ffffff', 0.2, 46, 2.0);
+      this.audio.bossPhase();
+      this.fx.ring(e.x, e.y, e.color, e.r, e.r + 180, 0.6, 8);
+      return;
+    }
     e.alive = false;
     const w = this.world;
     const p = w.player;
     const info = ENEMY_INFO[e.type];
     const col = e.color;
-    const isBoss = e.bossKind !== 'none';
     const big = isBoss || e.type === ENEMY.BRUTE;
 
     this.fx.burst(
@@ -2442,12 +2467,12 @@ export class Game {
     interval: number;
     cap: number;
   } {
-    const speedMul = 1 + 0.009 * (n - 1);
-    const windupMul = clamp(1 - 0.004 * (n - 1), 0.58, 1);
-    const eliteChance = n < 11 ? 0 : clamp(0.05 + (n - 11) * 0.006, 0, 0.6);
+    const speedMul = 1 + 0.012 * (n - 1);
+    const windupMul = clamp(1 - 0.005 * (n - 1), 0.55, 1);
+    const eliteChance = n < 11 ? 0 : clamp(0.07 + (n - 11) * 0.007, 0, 0.65);
     const budget = floorBudget(n, this.density);
-    const interval = Math.max(0.8, 2.6 - 0.022 * n);
-    const cap = Math.max(6, Math.round(Math.min(44, 7 + 0.4 * n) * this.density));
+    const interval = Math.max(0.75, 2.5 - 0.024 * n);
+    const cap = Math.max(6, Math.round(Math.min(48, 7 + 0.45 * n) * this.density));
     return { speedMul, windupMul, eliteChance, budget, interval, cap };
   }
 

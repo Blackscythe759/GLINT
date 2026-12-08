@@ -1,4 +1,6 @@
 import { getBossEncounter, type BossEncounter } from './bosses';
+
+const SPECIAL_BOSS_FLOORS = new Set([25, 50, 75, 100]);
 import { ST } from './config';
 import { TAU, angleLerp, clamp, damp, segCircle } from './math';
 import type { AudioEngine } from './audio';
@@ -211,13 +213,19 @@ export function updateBoss(c: BossCombat, e: Enemy, dt: number, active: boolean)
   const p = c.world.player;
   const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
   const finalBoss = c.floor === 100;
-  const desiredPhase = finalBoss ? (e.hp <= e.maxHp * .25 ? 3 : e.hp <= e.maxHp * .5 ? 2 : e.hp <= e.maxHp * .75 ? 1 : 0)
+  const special = SPECIAL_BOSS_FLOORS.has(c.floor);
+  let desiredPhase = finalBoss ? (e.hp <= e.maxHp * .25 ? 3 : e.hp <= e.maxHp * .5 ? 2 : e.hp <= e.maxHp * .75 ? 1 : 0)
     : e.hp <= e.maxHp * .5 ? 1 : 0;
+  // Special milestone bosses gain extra phases: 50% HP in a revived life -> 3rd phase.
+  if (special) {
+    if (e.phase >= 1 && e.hp <= e.maxHp * .5) desiredPhase = Math.max(desiredPhase, 2);
+  }
   if (desiredPhase > e.phase) {
     e.phase = desiredPhase;
     if (e.bossKind === 'boss') e.armor = true;
+    if (special && desiredPhase >= 2) e.overloaded = true;
     c.fx.ring(e.x, e.y, e.color, e.r, e.r + 120, .45, 4);
-    c.fx.text(e.x, e.y - e.r - 20, finalBoss ? `PHASE ${e.phase + 1}` : 'OVERDRIVE', e.color, 17);
+    c.fx.text(e.x, e.y - e.r - 20, finalBoss ? `PHASE ${e.phase + 1}` : (desiredPhase >= 2 ? 'OVERDRIVE II' : 'OVERDRIVE'), e.color, 17);
     c.audio.bossPhase();
   }
   // A boss that is not beaten in time overloads: faster attacks and denser, quicker plasma.

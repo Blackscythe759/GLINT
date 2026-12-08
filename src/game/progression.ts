@@ -600,6 +600,36 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
     }),
   },
   {
+    id: 'floor_125',
+    name: 'NEBULA BREAKER',
+    desc: 'Clear Floor 125.',
+    reward: 900,
+    check: (p) => ({
+      unlocked: p.clearedFloors.includes(125),
+      progress: `${Math.min(125, Math.max(0, ...p.clearedFloors, 0))}/125`,
+    }),
+  },
+  {
+    id: 'floor_150',
+    name: 'VOID WALKER',
+    desc: 'Clear Floor 150.',
+    reward: 1100,
+    check: (p) => ({
+      unlocked: p.clearedFloors.includes(150),
+      progress: `${Math.min(150, Math.max(0, ...p.clearedFloors, 0))}/150`,
+    }),
+  },
+  {
+    id: 'floor_175',
+    name: 'STARLIGHT SOVEREIGN',
+    desc: 'Clear Floor 175.',
+    reward: 1300,
+    check: (p) => ({
+      unlocked: p.clearedFloors.includes(175),
+      progress: `${Math.min(175, Math.max(0, ...p.clearedFloors, 0))}/175`,
+    }),
+  },
+  {
     id: 'floor_100',
     name: 'OMEGA CONQUEROR',
     desc: `Conquer Floor ${MAX_FLOOR} and defeat Omega Eclipse.`,

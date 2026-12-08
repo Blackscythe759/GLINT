@@ -14,6 +14,7 @@ import {
   getSkillDef,
   getUltimateDef,
   grantBossSkills,
+  upgradeCost,
   isSkillId,
   isUltimateId,
   type AchievementDef,
@@ -423,7 +424,7 @@ export function upgradeArrowStat(id: ArrowStatId): {
   const def = getArrowUpgrade(id);
   const lv = p.arrow[id] || 0;
   if (lv >= def.maxLevel) return { ok: false, profile: p, newlyUnlocked: [] };
-  const cost = def.costs[lv];
+  const cost = upgradeCost(def, lv);
   if (p.shards < cost) return { ok: false, profile: p, newlyUnlocked: [] };
 
   p.shards -= cost;
@@ -437,7 +438,7 @@ function levelUp(def: SkillDef, levels: Record<string, number>, p: ProfileData):
   const lv = levels[def.id] || 0;
   // Level 1 is granted by defeating the boss; it can never be bought.
   if (lv < 1 || lv >= def.maxLevel) return false;
-  const cost = def.costs[lv];
+  const cost = upgradeCost(def, lv);
   if (p.shards < cost) return false;
   p.shards -= cost;
   levels[def.id] = lv + 1;

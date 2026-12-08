@@ -131,7 +131,7 @@ export const ARROW_UPGRADES: readonly ArrowUpgradeDef[] = [
     name: 'BLADE EDGE',
     short: 'Slash Damage',
     color: '#f59e0b',
-    maxLevel: 8,
+    maxLevel: 12,
     costs: [65, 110, 185, 280, 410, 575, 800, 1090],
     describe: (lv) => `${(1 + lv * 0.35).toFixed(2)}× slash damage`,
   },
@@ -140,7 +140,7 @@ export const ARROW_UPGRADES: readonly ArrowUpgradeDef[] = [
     name: 'THRUSTER CORE',
     short: 'Dash & Cooldown',
     color: '#ea580c',
-    maxLevel: 8,
+    maxLevel: 12,
     costs: [70, 130, 215, 310, 455, 640, 895, 1200],
     describe: (lv) => {
       const charges = 3 + (lv >= 3 ? 1 : 0) + (lv >= 7 ? 1 : 0);
@@ -153,7 +153,7 @@ export const ARROW_UPGRADES: readonly ArrowUpgradeDef[] = [
     name: 'HULL PLATING',
     short: 'Max Lives',
     color: '#f87171',
-    maxLevel: 5,
+    maxLevel: 12,
     costs: [105, 210, 370, 590, 895],
     describe: (lv) => `${3 + lv} max lives · ${(PLAYER.hurtInvuln + lv * 0.12).toFixed(2)}s grace`,
   },
@@ -162,7 +162,7 @@ export const ARROW_UPGRADES: readonly ArrowUpgradeDef[] = [
     name: 'WINGSPAN',
     short: 'Reach & Speed',
     color: '#fbbf24',
-    maxLevel: 8,
+    maxLevel: 12,
     costs: [55, 105, 170, 255, 375, 530, 735, 1010],
     describe: (lv) => `+${lv * 3}u slash width · +${lv * 4}% flight speed`,
   },
@@ -171,7 +171,7 @@ export const ARROW_UPGRADES: readonly ArrowUpgradeDef[] = [
     name: 'STARLIGHT CORE',
     short: 'Mote Pull & Charge',
     color: '#22d3ee',
-    maxLevel: 8,
+    maxLevel: 12,
     costs: [55, 95, 160, 240, 350, 495, 690, 945],
     describe: (lv) => `${125 + lv * 28}u pull · +${Math.round((0.25 + lv * 0.04) * 100)}% dash/mote`,
   },
@@ -180,7 +180,7 @@ export const ARROW_UPGRADES: readonly ArrowUpgradeDef[] = [
     name: 'ARMOR BREAKER',
     short: 'Pierce & Blast',
     color: '#9ec5ff',
-    maxLevel: 6,
+    maxLevel: 12,
     costs: [80, 150, 255, 400, 600, 865],
     describe: (lv) =>
       lv === 0
@@ -192,7 +192,7 @@ export const ARROW_UPGRADES: readonly ArrowUpgradeDef[] = [
     name: 'FORCE CORE',
     short: 'Slash Force',
     color: '#f97316',
-    maxLevel: 8,
+    maxLevel: 12,
     costs: [75, 135, 220, 320, 465, 660, 920, 1250],
     describe: (lv) => `+${lv * 15}% slash damage · heavier knockback`,
   },
@@ -201,7 +201,7 @@ export const ARROW_UPGRADES: readonly ArrowUpgradeDef[] = [
     name: 'FOCUS LENS',
     short: 'Slash Reach',
     color: '#a78bfa',
-    maxLevel: 8,
+    maxLevel: 12,
     costs: [60, 115, 190, 285, 420, 595, 830, 1140],
     describe: (lv) => `+${lv * 2}u slash width · tighter aim`,
   },
@@ -210,7 +210,7 @@ export const ARROW_UPGRADES: readonly ArrowUpgradeDef[] = [
     name: 'OVERCHARGE COIL',
     short: 'Mote Charge',
     color: '#34d399',
-    maxLevel: 8,
+    maxLevel: 12,
     costs: [55, 100, 170, 250, 365, 515, 720, 990],
     describe: (lv) => `+${Math.round(lv * 3)}% mote charge · +${lv * 12}u pull`,
   },
@@ -225,7 +225,7 @@ export const SKILLS: readonly SkillDef[] = [
     slot: 'skill',
     tag: 'CHAIN ZAP',
     color: '#6ce5ff',
-    maxLevel: 5,
+    maxLevel: 10,
     unlockFloor: 10,
     costs: [0, 145, 240, 385, 575],
     summary: 'Every dash slash arcs chain lightning to nearby enemies, stripping armor and zapping swarms.',
@@ -238,7 +238,7 @@ export const SKILLS: readonly SkillDef[] = [
     slot: 'skill',
     tag: 'ORBITAL GUARD',
     color: '#ff92d0',
-    maxLevel: 5,
+    maxLevel: 10,
     unlockFloor: 20,
     costs: [0, 175, 290, 450, 655],
     summary: 'Summons orbiting light wisps that intercept enemy plasma and zap foes while you fly.',
@@ -253,7 +253,7 @@ export const SKILLS: readonly SkillDef[] = [
     slot: 'skill',
     tag: 'PLASMA TRAIL',
     color: '#ea580c',
-    maxLevel: 5,
+    maxLevel: 10,
     unlockFloor: 30,
     costs: [0, 210, 335, 510, 735],
     summary: 'Dashing leaves a blazing plasma ribbon behind your arrow that scorches pursuing enemies.',
@@ -265,7 +265,7 @@ export const SKILLS: readonly SkillDef[] = [
     slot: 'skill',
     tag: 'SHADOW BURST',
     color: '#cf6eff',
-    maxLevel: 5,
+    maxLevel: 10,
     unlockFloor: 40,
     costs: [0, 240, 385, 575, 815],
     summary: 'Every dash ends in a shadow burst that cuts everything around you.',
@@ -277,7 +277,7 @@ export const SKILLS: readonly SkillDef[] = [
     slot: 'skill',
     tag: 'SLASH-TRIGGERED SLOW',
     color: '#4ff5c3',
-    maxLevel: 5,
+    maxLevel: 10,
     unlockFloor: 0,
     costs: [0, 270, 430, 640, 895],
     summary: 'A successful dash slash slows all enemies and hostile shots. Recharges independently of your ultimate.',
@@ -289,7 +289,7 @@ export const SKILLS: readonly SkillDef[] = [
     slot: 'skill',
     tag: 'LAVA LANDING',
     color: '#ff7b3d',
-    maxLevel: 5,
+    maxLevel: 10,
     unlockFloor: 60,
     costs: [0, 305, 480, 705, 975],
     summary: 'Every dash ends in a wide molten pool that burns pursuing enemies for several seconds.',
@@ -301,7 +301,7 @@ export const SKILLS: readonly SkillDef[] = [
     slot: 'skill',
     tag: 'PLASMA RECYCLER',
     color: '#6b9eff',
-    maxLevel: 5,
+    maxLevel: 10,
     unlockFloor: 70,
     costs: [0, 335, 530, 770, 1055],
     summary: 'Recycle plasma sliced by your dash into a new Energy Shield. Progress carries between dashes on the same floor.',
@@ -313,7 +313,7 @@ export const SKILLS: readonly SkillDef[] = [
     slot: 'skill',
     tag: 'SECOND CHANCE',
     color: '#ff548e',
-    maxLevel: 5,
+    maxLevel: 10,
     unlockFloor: 80,
     costs: [0, 370, 575, 830, 1135],
     summary: 'Survive one lethal hit per floor, restore lives, and release a bullet-clearing resurrection blast.',
@@ -325,7 +325,7 @@ export const SKILLS: readonly SkillDef[] = [
     slot: 'skill',
     tag: 'AUTO SALVO',
     color: '#b8dcff',
-    maxLevel: 5,
+    maxLevel: 10,
     unlockFloor: 90,
     costs: [0, 400, 625, 895, 1215],
     summary: 'Twin piercing rails fire automatically at the nearest enemy, even while you line up a dash.',
@@ -337,22 +337,22 @@ export const SKILLS: readonly SkillDef[] = [
     slot: 'skill',
     tag: 'MULTIPLIER FLOOR',
     color: '#ffd86b',
-    maxLevel: 5,
+    maxLevel: 10,
     unlockFloor: 0,
     costs: [0, 575, 865, 1185, 1535],
     summary: 'Your score multiplier no longer decays below a floor. Taking a hit still resets it.',
     describeLevel: (lv) => `Multiplier never decays below ×${Math.min(5, 1 + lv)}`,
   },
-  { id: 'rift_step', name: 'RIFT STEP', slot: 'skill', tag: 'PHASE DASH', color: '#60a5fa', maxLevel: 5, unlockFloor: 110, costs: [0, 420, 650, 900, 1200], summary: 'Your dash briefly phases through enemies.', describeLevel: (lv) => `${(0.3 + lv * 0.1).toFixed(1)}s phase · +${lv * 5}% speed` },
-  { id: 'quantum_guard', name: 'QUANTUM GUARD', slot: 'skill', tag: 'PROBABILITY SHIELD', color: '#c084fc', maxLevel: 5, unlockFloor: 120, costs: [0, 450, 690, 950, 1280], summary: 'A chance to ignore a hit.', describeLevel: (lv) => `${Math.min(40, 10 + lv * 6)}% dodge chance` },
-  { id: 'iron_will', name: 'IRON WILL', slot: 'skill', tag: 'DAMAGE REDUCTION', color: '#cbd5e1', maxLevel: 5, unlockFloor: 130, costs: [0, 480, 730, 1000, 1350], summary: 'Reduces damage taken.', describeLevel: (lv) => `${Math.min(40, 8 + lv * 6)}% less damage` },
-  { id: 'void_siphon', name: 'VOID SIPHON', slot: 'skill', tag: 'LIFE STEAL', color: '#818cf8', maxLevel: 5, unlockFloor: 140, costs: [0, 510, 770, 1050, 1420], summary: 'Heals on kill.', describeLevel: (lv) => `+${(0.5 + lv * 0.3).toFixed(1)} HP per 10 kills` },
-  { id: 'storm_call', name: 'STORM CALL', slot: 'skill', tag: 'LIGHTNING AURA', color: '#38bdf8', maxLevel: 5, unlockFloor: 150, costs: [0, 540, 810, 1100, 1490], summary: 'Periodic lightning around you.', describeLevel: (lv) => `${(1.2 + lv * 0.2).toFixed(1)}s interval · ${(1 + lv * 0.4).toFixed(1)} dmg` },
-  { id: 'frost_aura', name: 'FROST AURA', slot: 'skill', tag: 'SLOWING FIELD', color: '#93c5fd', maxLevel: 5, unlockFloor: 160, costs: [0, 570, 850, 1150, 1560], summary: 'Slows nearby enemies.', describeLevel: (lv) => `${80 + lv * 10}u radius · ${(0.2 + lv * 0.05).toFixed(2)} slow` },
-  { id: 'blood_pact', name: 'BLOOD PACT', slot: 'skill', tag: 'HIGH RISK', color: '#f87171', maxLevel: 5, unlockFloor: 170, costs: [0, 600, 900, 1220, 1650], summary: 'More damage, less max HP.', describeLevel: (lv) => `+${lv * 8}% damage · -${lv} max HP` },
-  { id: 'crystal_shield', name: 'CRYSTAL SHIELD', slot: 'skill', tag: 'REFLECT', color: '#34d399', maxLevel: 5, unlockFloor: 180, costs: [0, 630, 940, 1280, 1720], summary: 'Reflects bullets while shielded.', describeLevel: (lv) => `${Math.min(60, 20 + lv * 8)}% reflect` },
-  { id: 'shadow_cloak', name: 'SHADOW CLOAK', slot: 'skill', tag: 'STEALTH', color: '#a78bfa', maxLevel: 5, unlockFloor: 190, costs: [0, 660, 980, 1340, 1800], summary: 'Brief invisibility on dash.', describeLevel: (lv) => `${(0.4 + lv * 0.15).toFixed(2)}s cloak` },
-  { id: 'abyss_heart', name: 'ABYSS HEART', slot: 'skill', tag: 'DAMAGE AMP', color: '#ffe49e', maxLevel: 5, unlockFloor: 200, costs: [0, 700, 1040, 1420, 1900], summary: 'Amplifies all damage on low HP.', describeLevel: (lv) => `+${lv * 10}% damage below 30% HP` },
+  { id: 'rift_step', name: 'RIFT STEP', slot: 'skill', tag: 'PHASE DASH', color: '#60a5fa', maxLevel: 10, unlockFloor: 110, costs: [0, 420, 650, 900, 1200], summary: 'Your dash briefly phases through enemies.', describeLevel: (lv) => `${(0.3 + lv * 0.1).toFixed(1)}s phase · +${lv * 5}% speed` },
+  { id: 'quantum_guard', name: 'QUANTUM GUARD', slot: 'skill', tag: 'PROBABILITY SHIELD', color: '#c084fc', maxLevel: 10, unlockFloor: 120, costs: [0, 450, 690, 950, 1280], summary: 'A chance to ignore a hit.', describeLevel: (lv) => `${Math.min(40, 10 + lv * 6)}% dodge chance` },
+  { id: 'iron_will', name: 'IRON WILL', slot: 'skill', tag: 'DAMAGE REDUCTION', color: '#cbd5e1', maxLevel: 10, unlockFloor: 130, costs: [0, 480, 730, 1000, 1350], summary: 'Reduces damage taken.', describeLevel: (lv) => `${Math.min(40, 8 + lv * 6)}% less damage` },
+  { id: 'void_siphon', name: 'VOID SIPHON', slot: 'skill', tag: 'LIFE STEAL', color: '#818cf8', maxLevel: 10, unlockFloor: 140, costs: [0, 510, 770, 1050, 1420], summary: 'Heals on kill.', describeLevel: (lv) => `+${(0.5 + lv * 0.3).toFixed(1)} HP per 10 kills` },
+  { id: 'storm_call', name: 'STORM CALL', slot: 'skill', tag: 'LIGHTNING AURA', color: '#38bdf8', maxLevel: 10, unlockFloor: 150, costs: [0, 540, 810, 1100, 1490], summary: 'Periodic lightning around you.', describeLevel: (lv) => `${(1.2 + lv * 0.2).toFixed(1)}s interval · ${(1 + lv * 0.4).toFixed(1)} dmg` },
+  { id: 'frost_aura', name: 'FROST AURA', slot: 'skill', tag: 'SLOWING FIELD', color: '#93c5fd', maxLevel: 10, unlockFloor: 160, costs: [0, 570, 850, 1150, 1560], summary: 'Slows nearby enemies.', describeLevel: (lv) => `${80 + lv * 10}u radius · ${(0.2 + lv * 0.05).toFixed(2)} slow` },
+  { id: 'blood_pact', name: 'BLOOD PACT', slot: 'skill', tag: 'HIGH RISK', color: '#f87171', maxLevel: 10, unlockFloor: 170, costs: [0, 600, 900, 1220, 1650], summary: 'More damage, less max HP.', describeLevel: (lv) => `+${lv * 8}% damage · -${lv} max HP` },
+  { id: 'crystal_shield', name: 'CRYSTAL SHIELD', slot: 'skill', tag: 'REFLECT', color: '#34d399', maxLevel: 10, unlockFloor: 180, costs: [0, 630, 940, 1280, 1720], summary: 'Reflects bullets while shielded.', describeLevel: (lv) => `${Math.min(60, 20 + lv * 8)}% reflect` },
+  { id: 'shadow_cloak', name: 'SHADOW CLOAK', slot: 'skill', tag: 'STEALTH', color: '#a78bfa', maxLevel: 10, unlockFloor: 190, costs: [0, 660, 980, 1340, 1800], summary: 'Brief invisibility on dash.', describeLevel: (lv) => `${(0.4 + lv * 0.15).toFixed(2)}s cloak` },
+  { id: 'abyss_heart', name: 'ABYSS HEART', slot: 'skill', tag: 'DAMAGE AMP', color: '#ffe49e', maxLevel: 10, unlockFloor: 200, costs: [0, 700, 1040, 1420, 1900], summary: 'Amplifies all damage on low HP.', describeLevel: (lv) => `+${lv * 10}% damage below 30% HP` },
 ];
 
 // ---------------------------------------------------------------- ultimates (floors 25, 50, 75, 100)
@@ -364,7 +364,7 @@ export const ULTIMATES: readonly SkillDef[] = [
     slot: 'ultimate',
     tag: 'METEOR BARRAGE',
     color: '#ffd86b',
-    maxLevel: 5,
+    maxLevel: 7,
     unlockFloor: 0,
     costs: [0, 350, 545, 770, 1040],
     summary: 'Fourteen meteors fall on your enemies one after another, each blast vaporising nearby plasma.',
@@ -377,7 +377,7 @@ export const ULTIMATES: readonly SkillDef[] = [
     slot: 'ultimate',
     tag: 'TIME FREEZE',
     color: '#4ff5c3',
-    maxLevel: 5,
+    maxLevel: 7,
     unlockFloor: 0,
     costs: [0, 415, 640, 895, 1200],
     summary: 'Stops the swarm and every bolt in place, refills your dashes, then shatters everything.',
@@ -390,7 +390,7 @@ export const ULTIMATES: readonly SkillDef[] = [
     slot: 'ultimate',
     tag: 'SCREEN-WIDE NOVA',
     color: '#ff8ab5',
-    maxLevel: 5,
+    maxLevel: 7,
     unlockFloor: 0,
     costs: [0, 480, 735, 1025, 1360],
     summary: 'A screen-wide supernova that erases every bolt, crushes every foe, and grants a Shield and Frenzy.',
@@ -403,19 +403,19 @@ export const ULTIMATES: readonly SkillDef[] = [
     slot: 'ultimate',
     tag: 'FINAL VERDICT',
     color: '#fff0b8',
-    maxLevel: 5,
+    maxLevel: 7,
     unlockFloor: 0,
     costs: [0, 545, 830, 1150, 1520],
     summary: 'Five waves of judgement sweep the arena, then a final verdict strikes every enemy at once.',
     cooldown: (lv) => 55 - lv * 3,
     describeLevel: (lv) => `5 waves (${5 + lv} dmg) · ${20 + lv * 4} final dmg · ${55 - lv * 3}s cooldown`,
   },
-  { id: 'ult_rift', name: 'RIFT COLLAPSE', slot: 'ultimate', tag: 'SPACE TEAR', color: '#60a5fa', maxLevel: 5, unlockFloor: 0, costs: [0, 600, 900, 1250, 1650], summary: 'Tears space, damaging all enemies in a line.', cooldown: (lv) => 58 - lv * 3, describeLevel: (lv) => `Line tear · ${14 + lv * 3} dmg · ${58 - lv * 3}s cooldown` },
-  { id: 'ult_chronos', name: 'CHRONOS VERDICT', slot: 'ultimate', tag: 'TIME STOP', color: '#c084fc', maxLevel: 5, unlockFloor: 0, costs: [0, 660, 980, 1350, 1800], summary: 'Stops time and shatters all.', cooldown: (lv) => 62 - lv * 3, describeLevel: (lv) => `${(4 + lv * 0.4).toFixed(1)}s freeze · ${8 + lv * 2} shatter dmg · ${62 - lv * 3}s cooldown` },
-  { id: 'ult_apocalypse', name: 'APOCALYPSE NOVA', slot: 'ultimate', tag: 'SCREEN WIPE', color: '#f87171', maxLevel: 5, unlockFloor: 0, costs: [0, 720, 1080, 1480, 1950], summary: 'A screen-wide nova that erases everything.', cooldown: (lv) => 66 - lv * 3, describeLevel: (lv) => `${16 + lv * 4} dmg to all · Shield · ${66 - lv * 3}s cooldown` },
-  { id: 'ult_omega', name: 'OMEGA FINALITY', slot: 'ultimate', tag: 'FINAL VERDICT', color: '#ffe49e', maxLevel: 5, unlockFloor: 0, costs: [0, 780, 1180, 1600, 2100], summary: 'The final verdict. Five waves then a devastating strike.', cooldown: (lv) => 70 - lv * 3, describeLevel: (lv) => `5 waves (${6 + lv} dmg) · ${24 + lv * 5} final dmg · ${70 - lv * 3}s cooldown` },
-  { id: 'ult_phase', name: 'PHASE WALK', slot: 'ultimate', tag: 'BLINK', color: '#60a5fa', maxLevel: 5, unlockFloor: 0, costs: [0, 620, 920, 1280, 1700], summary: 'Blink through enemies and leave a shockwave.', cooldown: (lv) => 48 - lv * 2, describeLevel: (lv) => `${6 + lv * 2} blink dmg · ${(1.2 + lv * 0.2).toFixed(1)}s i-frames · ${48 - lv * 2}s cooldown` },
-  { id: 'ult_teleport', name: 'TELEPORT VEIL', slot: 'ultimate', tag: 'TELEPORT', color: '#a78bfa', maxLevel: 5, unlockFloor: 0, costs: [0, 700, 1040, 1420, 1900], summary: 'Teleport to safety; while teleporting you cannot act.', cooldown: (lv) => 55 - lv * 2, describeLevel: (lv) => `${(1.8 + lv * 0.25).toFixed(2)}s teleport · ${8 + lv * 2} burst dmg · ${55 - lv * 2}s cooldown` },
+  { id: 'ult_rift', name: 'RIFT COLLAPSE', slot: 'ultimate', tag: 'SPACE TEAR', color: '#60a5fa', maxLevel: 7, unlockFloor: 0, costs: [0, 600, 900, 1250, 1650], summary: 'Tears space, damaging all enemies in a line.', cooldown: (lv) => 58 - lv * 3, describeLevel: (lv) => `Line tear · ${14 + lv * 3} dmg · ${58 - lv * 3}s cooldown` },
+  { id: 'ult_chronos', name: 'CHRONOS VERDICT', slot: 'ultimate', tag: 'TIME STOP', color: '#c084fc', maxLevel: 7, unlockFloor: 0, costs: [0, 660, 980, 1350, 1800], summary: 'Stops time and shatters all.', cooldown: (lv) => 62 - lv * 3, describeLevel: (lv) => `${(4 + lv * 0.4).toFixed(1)}s freeze · ${8 + lv * 2} shatter dmg · ${62 - lv * 3}s cooldown` },
+  { id: 'ult_apocalypse', name: 'APOCALYPSE NOVA', slot: 'ultimate', tag: 'SCREEN WIPE', color: '#f87171', maxLevel: 7, unlockFloor: 0, costs: [0, 720, 1080, 1480, 1950], summary: 'A screen-wide nova that erases everything.', cooldown: (lv) => 66 - lv * 3, describeLevel: (lv) => `${16 + lv * 4} dmg to all · Shield · ${66 - lv * 3}s cooldown` },
+  { id: 'ult_omega', name: 'OMEGA FINALITY', slot: 'ultimate', tag: 'FINAL VERDICT', color: '#ffe49e', maxLevel: 7, unlockFloor: 0, costs: [0, 780, 1180, 1600, 2100], summary: 'The final verdict. Five waves then a devastating strike.', cooldown: (lv) => 70 - lv * 3, describeLevel: (lv) => `5 waves (${6 + lv} dmg) · ${24 + lv * 5} final dmg · ${70 - lv * 3}s cooldown` },
+  { id: 'ult_phase', name: 'PHASE WALK', slot: 'ultimate', tag: 'BLINK', color: '#60a5fa', maxLevel: 7, unlockFloor: 0, costs: [0, 620, 920, 1280, 1700], summary: 'Blink through enemies and leave a shockwave.', cooldown: (lv) => 48 - lv * 2, describeLevel: (lv) => `${6 + lv * 2} blink dmg · ${(1.2 + lv * 0.2).toFixed(1)}s i-frames · ${48 - lv * 2}s cooldown` },
+  { id: 'ult_teleport', name: 'TELEPORT VEIL', slot: 'ultimate', tag: 'TELEPORT', color: '#a78bfa', maxLevel: 7, unlockFloor: 0, costs: [0, 700, 1040, 1420, 1900], summary: 'Teleport to safety; while teleporting you cannot act.', cooldown: (lv) => 55 - lv * 2, describeLevel: (lv) => `${(1.8 + lv * 0.25).toFixed(2)}s teleport · ${8 + lv * 2} burst dmg · ${55 - lv * 2}s cooldown` },
 ];
 
 /**
@@ -878,20 +878,27 @@ export function evaluateAchievements(
   return { newlyUnlocked, rewardShards };
 }
 
+/** Cost of the next upgrade level for an arrow stat, skill, or ultimate. Extrapolates beyond the authored cost table so raised level caps stay affordable-priced. */
+export function upgradeCost(def: { costs: readonly number[] }, level: number): number {
+  if (level < def.costs.length) return def.costs[level];
+  const last = def.costs[def.costs.length - 1];
+  return Math.round(last * Math.pow(1.35, level - def.costs.length + 1));
+}
+
 /** Count how many upgrades the player can currently afford. */
 export function countAffordableActions(p: ProfileData): number {
   let n = 0;
   for (const u of ARROW_UPGRADES) {
     const lv = p.arrow[u.id] || 0;
-    if (lv < u.maxLevel && p.shards >= u.costs[lv]) n++;
+    if (lv < u.maxLevel && p.shards >= upgradeCost(u, lv)) n++;
   }
   for (const s of SKILLS) {
     const lv = p.skills[s.id as SkillId];
-    if (lv > 0 && lv < s.maxLevel && p.shards >= s.costs[lv]) n++;
+    if (lv > 0 && lv < s.maxLevel && p.shards >= upgradeCost(s, lv)) n++;
   }
   for (const s of ULTIMATES) {
     const lv = p.ultimates[s.id as UltimateId];
-    if (lv > 0 && lv < s.maxLevel && p.shards >= s.costs[lv]) n++;
+    if (lv > 0 && lv < s.maxLevel && p.shards >= upgradeCost(s, lv)) n++;
   }
   return n;
 }

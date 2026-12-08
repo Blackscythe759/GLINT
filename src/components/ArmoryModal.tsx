@@ -10,6 +10,7 @@ import {
   computePlayerStats,
   getSkillDef,
   getUltimateDef,
+  upgradeCost,
   type AchievementDef,
   type ProfileData,
   type SkillDef,
@@ -77,7 +78,7 @@ function UnlockCard({
     );
   }
   const maxed = level >= def.maxLevel;
-  const cost = maxed ? 0 : def.costs[level];
+  const cost = maxed ? 0 : upgradeCost(def, level);
   const canUpgrade = !maxed && shards >= cost;
   return (
     <div className={`skill-card${equipped ? ' equipped' : ''}`} data-skill={def.id}>
@@ -212,7 +213,7 @@ export function ArmoryModal({
                 {ARROW_UPGRADES.map((u) => {
                   const lv = profile.arrow[u.id] || 0;
                   const maxed = lv >= u.maxLevel;
-                  const cost = maxed ? 0 : u.costs[lv];
+                  const cost = maxed ? 0 : upgradeCost(u, lv);
                   const canAfford = !maxed && profile.shards >= cost;
                   return (
                     <div key={u.id} className={`upg-card${maxed ? ' maxed' : ''}`}>

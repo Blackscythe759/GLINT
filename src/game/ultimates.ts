@@ -2,7 +2,7 @@ import type { AudioEngine } from './audio';
 import { POWER } from './config';
 import type { Fx } from './fx';
 import type { Grid } from './grid';
-import { TAU, rand } from './math';
+import { TAU, clamp, rand } from './math';
 import type { UltimateId } from './progression';
 import type { Enemy, World } from './types';
 
@@ -29,7 +29,7 @@ export function castUltimate(c: UltimateCtx, id: UltimateId): boolean {
   const p = w.player;
   const lv = c.level;
   const fx = c.fx;
-  const color = { ult_starfall: '#ffd86b', ult_singularity: '#4ff5c3', ult_cathedral: '#ff8ab5', ult_judgement: '#fff0b8', ult_rift: '#60a5fa', ult_chronos: '#c084fc', ult_apocalypse: '#f87171', ult_omega: '#ffe49e' }[id];
+  const color = { ult_starfall: '#ffd86b', ult_singularity: '#4ff5c3', ult_cathedral: '#ff8ab5', ult_judgement: '#fff0b8', ult_rift: '#60a5fa', ult_chronos: '#c084fc', ult_apocalypse: '#f87171', ult_omega: '#ffe49e', ult_phase: '#60a5fa', ult_teleport: '#a78bfa' }[id];
   switch (id) {
     case 'ult_starfall': {
       for (let i = 0; i < 14; i++) {
@@ -150,11 +150,48 @@ export function castUltimate(c: UltimateCtx, id: UltimateId): boolean {
       });
       break;
     }
+    case 'ult_phase': {
+      const oldX = p.x, oldY = p.y;
+      const nx = clamp(p.x + rand(-260, 260), 80, w.w - 80);
+      const ny = clamp(p.y + rand(-200, 200), 80, w.h - 80);
+      p.x = nx; p.y = ny; p.px = nx; p.py = ny; p.vx = 0; p.vy = 0;
+      p.invuln = Math.max(p.invuln, 1.2 + lv * 0.2);
+      p.teleportT = Math.max(p.teleportT, 1.2 + lv * 0.2);
+      c.clearPlasma(nx, ny, 180);
+      hitAll(c, 6 + lv * 2, 180, nx, ny);
+      fx.ring(oldX, oldY, color, 12, 90, 0.4, 4);
+      fx.ring(nx, ny, color, 16, 140, 0.6, 6);
+      fx.burst(nx, ny, color, 18, 420, 0.5, 2);
+      c.grid.impulse(nx, ny, 260, 620);
+      c.audio.boom();
+      break;
+    }
+    case 'ult_teleport': {
+      const nx = clamp(rand(120, w.w - 120), 80, w.w - 80);
+      const ny = clamp(rand(120, w.h - 120), 80, w.h - 80);
+      p.teleportT = Math.max(p.teleportT, 1.8 + lv * 0.25);
+      p.invuln = Math.max(p.invuln, p.teleportT);
+      c.later(p.teleportT, () => {
+        if (!p.alive) return;
+        p.x = nx; p.y = ny; p.px = nx; p.py = ny; p.vx = 0; p.vy = 0;
+        c.clearPlasma(nx, ny, 260);
+        hitAll(c, 8 + lv * 2, 260, nx, ny);
+        fx.ring(nx, ny, color, 20, 220, 0.7, 8);
+        fx.burst(nx, ny, color, 24, 520, 0.6, 3);
+        c.grid.impulse(nx, ny, 360, 820);
+        fx.shake(0.4);
+        c.audio.boom();
+      });
+      fx.ring(p.x, p.y, color, 14, 110, 0.5, 5);
+      fx.text(p.x, p.y - 30, 'TELEPORTING', color, 16);
+      break;
+    }
     default:
       return false;
   }
-  const ultName = { ult_starfall: 'STARFALL REQUIEM', ult_singularity: 'CHRONO SINGULARITY', ult_cathedral: 'SUPERNOVA CATHEDRAL', ult_judgement: 'OMEGA JUDGEMENT', ult_rift: 'RIFT COLLAPSE', ult_chronos: 'CHRONOS VERDICT', ult_apocalypse: 'APOCALYPSE NOVA', ult_omega: 'OMEGA FINALITY' }[id];
-  fx.text(p.x, p.y - 36, ultName, color, 20);
+  const ultName = { ult_starfall: 'STARFALL REQUIEM', ult_singularity: 'CHRONO SINGULARITY', ult_cathedral: 'SUPERNOVA CATHEDRAL', ult_judgement: 'OMEGA JUDGEMENT', ult_rift: 'RIFT COLLAPSE', ult_chronos: 'CHRONOS VERDICT', ult_apocalypse: 'APOCALYPSE NOVA', ult_omega: 'OMEGA FINALITY', ult_phase: 'PHASE WALK', ult_teleport: 'TELEPORT VEIL' } as Record<UltimateId, string>;
+  const name = ultName[id];
+  fx.text(p.x, p.y - 36, name, color, 20);
   // A lingering 3-second ultimate aura so the cast is clearly readable.
   fx.ring(p.x, p.y, color, 24, 360, 3.0, 5);
   fx.ring(p.x, p.y, '#ffffff', 16, 280, 3.0, 2);
@@ -172,6 +209,8 @@ export const ULTIMATE_COLORS: Record<UltimateId, string> = {
   ult_chronos: '#c084fc',
   ult_apocalypse: '#f87171',
   ult_omega: '#ffe49e',
+  ult_phase: '#60a5fa',
+  ult_teleport: '#a78bfa',
 };
 
 export const TAU_REF = TAU;

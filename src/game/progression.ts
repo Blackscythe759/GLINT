@@ -26,7 +26,7 @@ export type SkillId =
   | 'shadow_cloak'
   | 'abyss_heart';
 
-export type UltimateId = 'ult_starfall' | 'ult_singularity' | 'ult_cathedral' | 'ult_judgement' | 'ult_rift' | 'ult_chronos' | 'ult_apocalypse' | 'ult_omega';
+export type UltimateId = 'ult_starfall' | 'ult_singularity' | 'ult_cathedral' | 'ult_judgement' | 'ult_rift' | 'ult_chronos' | 'ult_apocalypse' | 'ult_omega' | 'ult_phase' | 'ult_teleport';
 
 export interface ArrowUpgradeDef {
   id: ArrowStatId;
@@ -413,6 +413,8 @@ export const ULTIMATES: readonly SkillDef[] = [
   { id: 'ult_chronos', name: 'CHRONOS VERDICT', slot: 'ultimate', tag: 'TIME STOP', color: '#c084fc', maxLevel: 5, unlockFloor: 0, costs: [0, 660, 980, 1350, 1800], summary: 'Stops time and shatters all.', cooldown: (lv) => 62 - lv * 3, describeLevel: (lv) => `${(4 + lv * 0.4).toFixed(1)}s freeze · ${8 + lv * 2} shatter dmg · ${62 - lv * 3}s cooldown` },
   { id: 'ult_apocalypse', name: 'APOCALYPSE NOVA', slot: 'ultimate', tag: 'SCREEN WIPE', color: '#f87171', maxLevel: 5, unlockFloor: 0, costs: [0, 720, 1080, 1480, 1950], summary: 'A screen-wide nova that erases everything.', cooldown: (lv) => 66 - lv * 3, describeLevel: (lv) => `${16 + lv * 4} dmg to all · Shield · ${66 - lv * 3}s cooldown` },
   { id: 'ult_omega', name: 'OMEGA FINALITY', slot: 'ultimate', tag: 'FINAL VERDICT', color: '#ffe49e', maxLevel: 5, unlockFloor: 0, costs: [0, 780, 1180, 1600, 2100], summary: 'The final verdict. Five waves then a devastating strike.', cooldown: (lv) => 70 - lv * 3, describeLevel: (lv) => `5 waves (${6 + lv} dmg) · ${24 + lv * 5} final dmg · ${70 - lv * 3}s cooldown` },
+  { id: 'ult_phase', name: 'PHASE WALK', slot: 'ultimate', tag: 'BLINK', color: '#60a5fa', maxLevel: 5, unlockFloor: 0, costs: [0, 620, 920, 1280, 1700], summary: 'Blink through enemies and leave a shockwave.', cooldown: (lv) => 48 - lv * 2, describeLevel: (lv) => `${6 + lv * 2} blink dmg · ${(1.2 + lv * 0.2).toFixed(1)}s i-frames · ${48 - lv * 2}s cooldown` },
+  { id: 'ult_teleport', name: 'TELEPORT VEIL', slot: 'ultimate', tag: 'TELEPORT', color: '#a78bfa', maxLevel: 5, unlockFloor: 0, costs: [0, 700, 1040, 1420, 1900], summary: 'Teleport to safety; while teleporting you cannot act.', cooldown: (lv) => 55 - lv * 2, describeLevel: (lv) => `${(1.8 + lv * 0.25).toFixed(2)}s teleport · ${8 + lv * 2} burst dmg · ${55 - lv * 2}s cooldown` },
 ];
 
 /**
@@ -463,13 +465,15 @@ export interface SkinDef {
 
 export const SKINS: readonly SkinDef[] = [
   { id: 'default', name: 'DEFAULT SKIN', cost: 0, ultimateId: 'ult_starfall', unlockBosses: 0, color: '#fde68a' },
-  { id: 'abyss', name: 'ABYSS SKIN', cost: 8, ultimateId: 'ult_rift', unlockBosses: 2, color: '#60a5fa' },
-  { id: 'singularity', name: 'SINGULARITY SKIN', cost: 10, ultimateId: 'ult_singularity', unlockBosses: 4, color: '#4ff5c3' },
-  { id: 'cathedral', name: 'CATHEDRAL SKIN', cost: 14, ultimateId: 'ult_cathedral', unlockBosses: 6, color: '#ff8ab5' },
-  { id: 'solar', name: 'SOLAR SKIN', cost: 12, ultimateId: 'ult_chronos', unlockBosses: 8, color: '#c084fc' },
-  { id: 'judgement', name: 'JUDGEMENT SKIN', cost: 16, ultimateId: 'ult_judgement', unlockBosses: 10, color: '#fff0b8' },
-  { id: 'void', name: 'VOID SKIN', cost: 18, ultimateId: 'ult_apocalypse', unlockBosses: 12, color: '#f87171' },
-  { id: 'omega', name: 'OMEGA SKIN', cost: 25, ultimateId: 'ult_omega', unlockBosses: 15, color: '#ffe49e' },
+  { id: 'abyss', name: 'ABYSS SKIN', cost: 8, ultimateId: 'ult_rift', unlockBosses: 4, color: '#60a5fa' },
+  { id: 'singularity', name: 'SINGULARITY SKIN', cost: 10, ultimateId: 'ult_singularity', unlockBosses: 8, color: '#4ff5c3' },
+  { id: 'cathedral', name: 'CATHEDRAL SKIN', cost: 14, ultimateId: 'ult_cathedral', unlockBosses: 12, color: '#ff8ab5' },
+  { id: 'solar', name: 'SOLAR SKIN', cost: 12, ultimateId: 'ult_chronos', unlockBosses: 16, color: '#c084fc' },
+  { id: 'judgement', name: 'JUDGEMENT SKIN', cost: 16, ultimateId: 'ult_judgement', unlockBosses: 20, color: '#fff0b8' },
+  { id: 'void', name: 'VOID SKIN', cost: 18, ultimateId: 'ult_apocalypse', unlockBosses: 24, color: '#f87171' },
+  { id: 'omega', name: 'OMEGA SKIN', cost: 25, ultimateId: 'ult_omega', unlockBosses: 28, color: '#ffe49e' },
+  { id: 'phase', name: 'PHASE SKIN', cost: 20, ultimateId: 'ult_phase', unlockBosses: 32, color: '#60a5fa' },
+  { id: 'teleport', name: 'TELEPORT SKIN', cost: 30, ultimateId: 'ult_teleport', unlockBosses: 36, color: '#a78bfa' },
 ];
 
 export function skinForId(id: string): SkinDef {
@@ -742,6 +746,8 @@ export function createDefaultProfile(): ProfileData {
       ult_chronos: 0,
       ult_apocalypse: 0,
       ult_omega: 0,
+      ult_phase: 0,
+      ult_teleport: 0,
     },
     equippedSkills: [],
     equippedUltimate: 'ult_starfall',

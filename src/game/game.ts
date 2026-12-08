@@ -139,6 +139,7 @@ function createWorld(
       skin: demo ? COL.player : (SKIN_COLORS[profile.skin] || COL.player),
       skillCd: 0,
       skillMaxCd,
+      teleportT: 0,
       aegisT: 0,
       harvestKills: 0,
       dilationCd: 0,
@@ -828,6 +829,16 @@ export class Game {
       this.timers(dt);
       this.updateHint();
       w.playTime += dt;
+      if (!w.demo && !this.floorClearing) {
+        const p = w.player;
+        if (p.teleportT > 0) {
+          p.teleportT = Math.max(0, p.teleportT - dt);
+          p.vx = 0; p.vy = 0; p.dashT = 0;
+          this.input.enabled = false;
+        } else {
+          this.input.enabled = true;
+        }
+      }
       const bossActive = this.activeBoss() !== null;
       this.setMusic(
         bossActive ? 5 : Math.min(5, 1 + Math.floor(w.mult / 3) + Math.floor(this.wave / 15)),
@@ -1637,6 +1648,28 @@ export class Game {
       if (e.burnCd > 0) e.burnCd = Math.max(0, e.burnCd - dt);
 
       if (e.bossKind !== 'none') {
+        if (e.summonT === undefined) e.summonT = 7;
+        e.summonT -= edt;
+        if (e.summonT <= 0 && e.alive && !this.floorClearing) {
+          e.summonT = 9 + Math.random() * 4;
+          const prevFloor = Math.max(1, this.wave - 1);
+          const count = e.bossKind === 'boss' ? 4 : 3;
+          const unlocked: number[] = [];
+          for (let k = 0; k < ROSTER_COUNT; k++) if (ROSTER_UNLOCK_FLOOR[k] <= prevFloor) unlocked.push(k);
+          for (let s = 0; s < count; s++) {
+            const type = unlocked.length ? unlocked[Math.floor(Math.random() * unlocked.length)] : ENEMY.MITE;
+            const enemy = makeEnemy(type, clamp(e.x + rand(-130, 130), 40, w.w - 40), clamp(e.y + rand(-130, 130), 40, w.h - 40), { elite: Math.random() < 0.25, floor: prevFloor });
+            const hpMul = this.adaptive.enemyHpMul;
+            if (hpMul !== 1) {
+              enemy.hp = Math.max(1, Math.round(enemy.hp * hpMul * 10) / 10);
+              enemy.maxHp = enemy.hp;
+            }
+            w.enemies.push(enemy);
+          }
+          this.fx.text(e.x, e.y - e.r - 34, 'SUMMON', e.color, 15);
+          this.fx.ring(e.x, e.y, e.color, e.r, e.r + 150, 0.35, 4);
+          this.audio.spawn();
+        }
         updateBoss(this.bossContext(), e, edt, active);
       } else {
         updateRosterEnemy(this.rosterCtx(), e, edt, active);
@@ -2194,7 +2227,7 @@ export class Game {
       this.fx.shake(0.75);
       this.clearCelebrationT = 1.45;
     } else {
-      const label = wasBoss ? `BOSS VANQUISHED` : wasMini ? `MINI-BOSS DEFEATED` : `FLOOR ${n} CLEARED`;
+      const label = wasBoss ? `CONGRATULATIONS!` : wasMini ? `MINI-BOSS DEFEATED` : `FLOOR ${n} CLEARED`;
       this.fx.banner(
         label,
         `+${fmt(bonus)} PTS`,
@@ -2260,6 +2293,8 @@ export class Game {
     this.overLock = 0.45;
     this.setMusic(0);
     if (!w.victory) this.audio.gameOver();
+    this.fx.banner('YOU FELL!', 'GET STRONGER AND TRY AGAIN', '#ef4444', '#ffffff', 0.55, 46, 2.6);
+    this.fx.shake(0.8);
     this.setScreen('gameover');
     this.onGameOver({
       score: w.score,

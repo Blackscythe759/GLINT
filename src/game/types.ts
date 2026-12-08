@@ -38,6 +38,8 @@ export interface Player {
   skin: string;
   /** active skill cooldown remaining (seconds) */
   skillCd: number;
+  /** remaining teleport invulnerability/control lock */
+  teleportT: number;
   skillMaxCd: number;
   /** Aegis Barrier passive shield recharge timer */
   aegisT: number;
@@ -90,6 +92,8 @@ export interface Enemy {
   atkStep: number;
   /** auxiliary timer for ranged shots / minion summons */
   shootT: number;
+  /** boss summon cooldown */
+  summonT?: number;
   /** telegraphed shockwave radius for boss slams */
   slamR: number;
   /** position in the mini-boss roster (names, music and lessons); level bosses use `variant` */

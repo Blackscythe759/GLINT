@@ -62,8 +62,8 @@ try {
   ok(store.toggleEquipSkill('arc_chain').equippedSkills.length === 0, 'a hidden skill cannot be equipped');
   ok(store.equipUltimate('ult_rift').equippedUltimate === 'ult_starfall', 'a hidden ultimate cannot be equipped');
   ok(SKILLS.length === 20 && SKILLS.every((s) => s.unlockFloor % 10 === 0), 'one skill per level boss, floors 10-200');
-  ok(ULTIMATES.map((u) => u.unlockFloor).join() === '0,0,0,0,0,0,0,0', 'ultimates are granted by skins, not boss floors');
-  ok(new Set([...SKILLS, ...ULTIMATES].map((s) => s.name)).size === 28, 'every unlock has its own name');
+  ok(ULTIMATES.map((u) => u.unlockFloor).join() === '0,0,0,0,0,0,0,0,0,0', 'ultimates are granted by skins, not boss floors');
+  ok(new Set([...SKILLS, ...ULTIMATES].map((s) => s.name)).size === 30, 'every unlock has its own name');
 
   let result: { wave: number; cleared: boolean; damageTaken: number; wasBoss: boolean; wasMiniBoss: boolean; kills: number; motes: number; slicedBullets: number; bestChain: number; maxMult: number; bossName?: string; bossTip?: string } | null = null;
   game.onFloorClear = (r) => {
@@ -94,7 +94,16 @@ try {
       ok(game.world.bullets.length <= 96 && game.world.hazards.length <= 32, 'projectile and hazard caps respected');
     }
     ok(sawAttack, `${encounter.name} executes ${encounter.id}`);
-    for (let killPass = 0; killPass < 3; killPass++) for (const e of [...game.world.enemies]) (game as unknown as { damageEnemyBySkill: (e: unknown, d: number, x: number, y: number, p: number) => void }).damageEnemyBySkill(e, 100000, 100, 100, 0);
+    for (let pass = 0; pass < 3; pass++) {
+      for (const e of [...game.world.enemies]) {
+        (e as unknown as { phased: boolean; armor: boolean }).phased = false;
+        (e as unknown as { phased: boolean; armor: boolean }).armor = false;
+        if ((e as { alive: boolean }).alive) {
+          (e as { hp: number }).hp = 0;
+          (game as unknown as { killEnemy: (e: unknown, credit: boolean) => void }).killEnemy(e, true);
+        }
+      }
+    }
     game.world.spawns.length = 0;
     frame(360);
     ok(result?.cleared && result.wave === encounter.floor, 'the boss must be defeated before a successful clear');

@@ -996,8 +996,10 @@ export default function App() {
   /** Folds one real attempt into the analysis and queues the cloud copy. */
   const recordAnalysis = useCallback((r: FloorResult, p: ProfileData) => {
     if (!r.telemetry) return;
-    applyAnalysis(adaptive.recordAttempt(analysisRef.current, r.telemetry, p));
+    const next = adaptive.recordAttempt(analysisRef.current, r.telemetry, p);
+    applyAnalysis(next);
     schedulePushAnalysis();
+    void pushAnalysisNow(next);
   }, [applyAnalysis, schedulePushAnalysis]);
 
   /** Restores the account's learned play profile (guest accounts included). */
@@ -1378,6 +1380,7 @@ export default function App() {
     setProfile(report.profile);
     g.syncProfile(report.profile);
     recordAnalysis(snap, report.profile);
+    void pushAnalysisNow();
     g.best = nextBest;
     const name = playerNameRef.current;
     if (name) {

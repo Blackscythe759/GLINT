@@ -324,11 +324,11 @@ export function mergeAnalysis(local: PlayAnalysis, remote: unknown): PlayAnalysi
 export function modifiersFor(a: PlayAnalysis): AdaptiveModifiers {
   const k = clamp(a.threat, 0, 0.95);
   const style = a.style;
-  let bossHp = 1 + k * 0.8;
-  let bossTempo = 1 + k * 0.36;
-  let bulletSpeed = 1 + k * 0.26;
-  let hazardWarning = 1 - k * 0.16;
-  let elite = k * 0.1;
+  let bossHp = 1 + k * 0.95;
+  let bossTempo = 1 + k * 0.42;
+  let bulletSpeed = 1 + k * 0.32;
+  let hazardWarning = 1 - k * 0.2;
+  let elite = k * 0.12;
 
   if (style === 'ARCANIST') {
     bossHp += 0.08 + k * 0.06;
@@ -348,13 +348,13 @@ export function modifiersFor(a: PlayAnalysis): AdaptiveModifiers {
   }
 
   return {
-    enemyHpMul: 1 + k * 0.5,
+    enemyHpMul: 1 + k * 0.62,
     bossHpMul: bossHp,
-    countMul: 1 + k * 0.3,
-    speedMul: 1 + k * 0.18,
-    windupMul: clamp(1 - k * 0.22, 0.65, 1),
+    countMul: 1 + k * 0.38,
+    speedMul: 1 + k * 0.24,
+    windupMul: clamp(1 - k * 0.28, 0.6, 1),
     eliteBonus: elite,
-    paceMul: 1 + k * 0.25,
+    paceMul: 1 + k * 0.32,
     bossTempoMul: bossTempo,
     bulletSpeedMul: bulletSpeed,
     hazardWarningMul: clamp(hazardWarning, 0.7, 1),

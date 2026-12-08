@@ -2574,12 +2574,12 @@ export class Game {
   } {
     const f = n <= 100 ? n : 100 + (n - 100) * 2;
     const a = this.adaptive;
-    const speedMul = (1 + 0.012 * (f - 1)) * a.speedMul;
-    const windupMul = clamp(1 - 0.005 * (f - 1), 0.55, 1) * a.windupMul;
-    const eliteChance = clamp((f < 11 ? 0 : clamp(0.07 + (f - 11) * 0.007, 0, 0.65)) + a.eliteBonus, 0, 0.82);
+    const speedMul = (1 + 0.017 * (f - 1)) * a.speedMul;
+    const windupMul = clamp(1 - 0.0065 * (f - 1), 0.5, 1) * a.windupMul;
+    const eliteChance = clamp((f < 11 ? 0 : clamp(0.08 + (f - 11) * 0.008, 0, 0.72)) + a.eliteBonus, 0, 0.86);
     const budget = floorBudget(f, this.density) * a.countMul;
-    const interval = Math.max(0.55, (2.5 - 0.024 * f) / a.paceMul);
-    const cap = Math.max(6, Math.round(Math.min(56, 7 + 0.45 * f) * this.density * a.countMul));
+    const interval = Math.max(0.5, (2.35 - 0.028 * f) / a.paceMul);
+    const cap = Math.max(6, Math.round(Math.min(62, 7 + 0.52 * f) * this.density * a.countMul));
     return { speedMul, windupMul, eliteChance, budget, interval, cap };
   }
 

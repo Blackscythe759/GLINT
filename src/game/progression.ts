@@ -739,7 +739,7 @@ export function createDefaultProfile(): ProfileData {
 
 /** The extra Shards a guardian pays out on top of the normal floor clear. */
 export function bossBountyFor(floor: number, kind: 'boss' | 'mini'): number {
-  return kind === 'boss' ? 220 + floor * 6 : 110 + floor * 4;
+  return kind === 'boss' ? 170 + floor * 4.5 : 90 + floor * 3;
 }
 
 /** Floor clear Shard calculation. */
@@ -765,11 +765,11 @@ export function computeFloorShardBreakdown(opts: {
 } {
   const { floor, cleared, firstClear, flawless, wasBoss, wasMiniBoss, kills, motes, bestChain } = opts;
   // Every attempt that hurts a boss is paid for, so a lost duel still funds the upgrades for the next one.
-  const bossDamageShards = Math.round((opts.bossDamage ?? 0) * (0.75 + floor * 0.075));
+  const bossDamageShards = Math.round((opts.bossDamage ?? 0) * (0.5 + floor * 0.05));
 
   const combatShards = Math.max(
-    cleared ? 6 : 0,
-    Math.round(kills * 0.9 + motes * 0.6 + (bestChain >= 3 ? bestChain * 1.5 : 0)) + bossDamageShards,
+    cleared ? 4 : 0,
+    Math.round(kills * 0.6 + motes * 0.4 + (bestChain >= 3 ? bestChain * 1 : 0)) + bossDamageShards,
   );
 
   if (!cleared) {
@@ -786,9 +786,9 @@ export function computeFloorShardBreakdown(opts: {
 
   // Boss bounties are the big payday for beating a boss, and they grow with the floor it was beaten on.
   const bossBounty = wasBoss ? bossBountyFor(floor, 'boss') : wasMiniBoss ? bossBountyFor(floor, 'mini') : 0;
-  const clearShards = 24 + floor * 5;
-  const firstClearShards = firstClear ? 22 + floor * 3 + (wasBoss ? 60 : wasMiniBoss ? 30 : 0) : 0;
-  const flawlessShards = flawless ? 16 + floor * 2 + (wasBoss ? 45 : wasMiniBoss ? 22 : 0) : 0;
+  const clearShards = 18 + floor * 3.5;
+  const firstClearShards = firstClear ? 16 + floor * 2 + (wasBoss ? 42 : wasMiniBoss ? 20 : 0) : 0;
+  const flawlessShards = flawless ? 12 + floor * 1.5 + (wasBoss ? 30 : wasMiniBoss ? 15 : 0) : 0;
   const subtotal = clearShards + bossBounty + firstClearShards + flawlessShards + combatShards;
 
   return { clearShards, bossBounty, firstClearShards, flawlessShards, combatShards, subtotal };

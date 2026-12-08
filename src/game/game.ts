@@ -2321,7 +2321,7 @@ export class Game {
     const p = w.player;
     if (kind < 0) {
       // HEART is rare, and noticeably more likely when the player actually needs one.
-      const weights = [3, 2, p.shield ? 0.4 : 3, 2.5, 2, p.hp < p.maxHp ? 1.4 : 0.25];
+      const weights = [3, 4, p.shield ? 0.4 : 3, 5, 2, p.hp < p.maxHp ? 1.4 : 0.25];
       let total = 0;
       for (const x of weights) total += x;
       let r = Math.random() * total;
@@ -2553,7 +2553,13 @@ export class Game {
     this.windupMul = diff.windupMul;
 
     // Mid-floor tactical powerup drop on longer floors
-    if (this.wave >= 3 && Math.random() < 0.45) {
+    if (this.wave >= 3 && Math.random() < 0.75) {
+      this.spawnPickup(-1);
+    }
+
+    // Bosses always drop a couple of tactical powerups so novas and frenzy are available.
+    if (isLevelBossFloor(this.wave) || isMiniBossFloor(this.wave)) {
+      this.spawnPickup(-1);
       this.spawnPickup(-1);
     }
 
@@ -2676,7 +2682,7 @@ export class Game {
     }
 
     // Occasional helpful powerup mid-floor when half the queue has deployed
-    if (this.packQueue.length === 2 && w.pickups.length === 0 && Math.random() < 0.55) {
+    if (this.packQueue.length === 2 && w.pickups.length === 0 && Math.random() < 0.85) {
       this.spawnPickup(-1);
     }
   }

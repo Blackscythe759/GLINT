@@ -428,10 +428,10 @@ export function commitFloorOutcome(opts: {
   maxMult: number;
 }): FloorOutcomeReport {
   const p = loadProfile();
-  const firstClear = opts.cleared && !p.clearedFloors.includes(opts.floor);
+  const newlyCleared = opts.cleared && !p.clearedFloors.includes(opts.floor);
 
   if (opts.cleared) {
-    if (firstClear) {
+    if (newlyCleared) {
       p.clearedFloors = [...p.clearedFloors, opts.floor].sort((a, b) => a - b);
     }
     p.unlockedFloor = Math.max(p.unlockedFloor, Math.min(MAX_FLOOR, opts.floor + 1));
@@ -448,7 +448,7 @@ export function commitFloorOutcome(opts: {
   const breakdown = computeFloorShardBreakdown({
     floor: opts.floor,
     cleared: opts.cleared,
-    firstClear,
+    firstClear: opts.cleared, // retries also earn the clear bonus
     flawless: opts.flawless,
     wasBoss: opts.wasBoss,
     wasMiniBoss: opts.wasMiniBoss,
@@ -479,7 +479,7 @@ export function commitFloorOutcome(opts: {
   return {
     profile: p,
     newSkills,
-    firstClear,
+    firstClear: newlyCleared,
     breakdown,
     newlyUnlocked,
     achievementShards: rewardShards,

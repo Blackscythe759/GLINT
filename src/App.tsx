@@ -652,7 +652,7 @@ function FloorClearScreen({
             )}
             {b.firstClearShards > 0 && (
               <div className="hi">
-                <span>First-Time Clear Bonus</span>
+                <span>Clear Bonus</span>
                 <b>+{b.firstClearShards} ✦</b>
               </div>
             )}

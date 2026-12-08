@@ -1074,6 +1074,29 @@ button {
   font-weight: 800;
 }
 
+.account-line {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.account-line.linked {
+  color: #34d399;
+}
+
+.account-email {
+  margin: 4px 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--amber);
+  word-break: break-all;
+}
+
 .link {
   padding: 6px 4px;
   border: 0;

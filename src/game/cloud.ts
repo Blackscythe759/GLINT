@@ -1,4 +1,5 @@
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+import { MAX_FLOOR } from './config';
 
 /**
  * Optional shared board. When the two VITE_SUPABASE_* values are present the game
@@ -14,7 +15,7 @@ const ANON = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.tri
 export const cloudEnabled = Boolean(URL && ANON);
 
 export type CloudState = 'local' | 'connecting' | 'online' | 'offline';
-export type CloudResult = 'ok' | 'taken' | 'full' | 'invalid' | 'auth' | 'error';
+export type CloudResult = 'ok' | 'empty' | 'taken' | 'full' | 'invalid' | 'auth' | 'error';
 export interface CloudClear {
   name: string;
   floor: number;
@@ -26,6 +27,93 @@ export interface SaveNameResult {
   warning?: boolean;
 }
 
+export interface AuthUser {
+  id: string;
+  email: string | null;
+  name: string | null;
+  avatar: string | null;
+  anonymous: boolean;
+}
+
+function authUserOf(user: User | null | undefined): AuthUser | null {
+  if (!user) return null;
+  const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+  return {
+    id: user.id,
+    email: typeof user.email === 'string' ? user.email : null,
+    name: typeof meta.full_name === 'string' ? meta.full_name : typeof meta.name === 'string' ? meta.name : null,
+    avatar: typeof meta.avatar_url === 'string' ? meta.avatar_url : null,
+    anonymous: !!user.is_anonymous,
+  };
+}
+
+/** Current Supabase identity, or null when cloud sync is off/signed out. */
+export async function getAuthUser(): Promise<AuthUser | null> {
+  if (!cloudEnabled) return null;
+  const { data } = await sb().auth.getSession();
+  return authUserOf(data.session?.user);
+}
+
+/** Subscribes to sign-in/sign-out events from the Supabase auth client. */
+export function onAuthChange(cb: (user: AuthUser | null) => void): () => void {
+  if (!cloudEnabled) return () => undefined;
+  const { data } = sb().auth.onAuthStateChange((_event, session) => cb(authUserOf(session?.user)));
+  return () => data.subscription.unsubscribe();
+}
+
+function oauthRedirect(): string {
+  return `${window.location.origin}${window.location.pathname}`;
+}
+
+/**
+ * Connects Google to this player. Guests try to link first so their existing
+ * device progress keeps the same Supabase user; other sessions use sign-in.
+ */
+export async function connectGoogle(): Promise<{ ok: boolean; message?: string }> {
+  if (!cloudEnabled) return { ok: false, message: 'Cloud save is not configured.' };
+  const current = await getAuthUser();
+  if (current?.anonymous) {
+    const { error } = await sb().auth.linkIdentity({
+      provider: 'google',
+      options: { redirectTo: oauthRedirect() },
+    });
+    if (!error) return { ok: true };
+    // The Google identity may already belong to another account; fall back to
+    // a normal sign-in so the player can recover that save instead.
+  }
+  const { error } = await sb().auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: oauthRedirect(), queryParams: { prompt: 'select_account' } },
+  });
+  if (error) return { ok: false, message: error.message };
+  return { ok: true };
+}
+
+/** Explicit sign-in to an existing Google account (does not link this guest). */
+export async function signInWithGoogle(): Promise<{ ok: boolean; message?: string }> {
+  if (!cloudEnabled) return { ok: false, message: 'Cloud save is not configured.' };
+  const { error } = await sb().auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: oauthRedirect(), queryParams: { prompt: 'select_account' } },
+  });
+  if (error) return { ok: false, message: error.message };
+  return { ok: true };
+}
+
+/** Drops the Google session and returns to a fresh anonymous guest. */
+export async function continueAsGuest(): Promise<void> {
+  if (!cloudEnabled) return;
+  await sb().auth.signOut({ scope: 'local' });
+  authPromise = null;
+  await ensureAuth();
+}
+
+export async function signOutAccount(): Promise<void> {
+  if (!cloudEnabled) return;
+  await sb().auth.signOut({ scope: 'local' });
+  authPromise = null;
+}
+
 let client: SupabaseClient | null = null;
 let authPromise: Promise<void> | null = null;
 
@@ -35,7 +123,7 @@ function sb(): SupabaseClient {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: false,
+        detectSessionInUrl: true,
       },
     });
   }
@@ -99,7 +187,7 @@ export async function fetchBoard(): Promise<CloudClear[]> {
         floor: typeof r.floor === 'number' ? r.floor : 0,
       };
     })
-    .filter((r) => r.name && r.floor >= 1 && r.floor <= 100)
+    .filter((r) => r.name && r.floor >= 1 && r.floor <= MAX_FLOOR)
     .slice(0, 1000);
 }
 
@@ -175,6 +263,23 @@ export async function pushSave(name: string, save: unknown): Promise<CloudResult
   const { data, error } = await timed(sb().rpc('push_save', { p_name: name, p_save: save }));
   if (error) throw new Error(error.message);
   return statusOf(data);
+}
+
+/** Pulls the signed-in account's save without needing the claimed name. */
+export async function pullMySave(): Promise<{ status: CloudResult; name: string; save: unknown; floor: number }> {
+  if (!cloudEnabled) return { status: 'ok', name: '', save: null, floor: 0 };
+  await timed(ensureAuth());
+  const { data, error } = await timed(sb().rpc('pull_my_save'));
+  if (error) throw new Error(error.message);
+  const payload = (Array.isArray(data) ? data[0] : data) as { status?: string; name?: string; save?: unknown; floor?: number } | null;
+  const status = payload?.status;
+  const r: CloudResult = status === 'ok' || status === 'empty' || status === 'auth' ? status : 'error';
+  return {
+    status: r,
+    name: typeof payload?.name === 'string' ? payload.name : '',
+    save: payload?.save ?? null,
+    floor: typeof payload?.floor === 'number' ? payload.floor : 0,
+  };
 }
 
 /** Pulls the owning device's cloud save. */

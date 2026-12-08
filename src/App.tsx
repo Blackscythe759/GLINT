@@ -255,6 +255,7 @@ function TitleScreen({
   showScores,
   shared,
   cloudState,
+  authUser,
   syncNote,
   onChangeStartFloor,
   onPlay,
@@ -263,6 +264,7 @@ function TitleScreen({
   onOpenHowTo,
   onToggleScores,
   onSaveName,
+  onOpenAccount,
   onRefresh,
   onMute,
   onFullscreen,
@@ -286,6 +288,7 @@ function TitleScreen({
   showScores: boolean;
   shared: boolean;
   cloudState: cloud.CloudState;
+  authUser: cloud.AuthUser | null;
   syncNote: string | null;
   onChangeStartFloor: (floor: number) => void;
   onPlay: () => void;
@@ -294,6 +297,7 @@ function TitleScreen({
   onOpenHowTo: () => void;
   onToggleScores: () => void;
   onSaveName: (name: string) => Promise<SaveNameResult>;
+  onOpenAccount: () => void;
   onRefresh: () => void;
   onMute: () => void;
   onFullscreen: () => void;
@@ -508,6 +512,9 @@ function TitleScreen({
             <button className="btn" onClick={onToggleScores}>
               HIGH SCORES
             </button>
+            <button className="btn" onClick={onOpenAccount}>
+              {authUser && !authUser.anonymous ? 'ACCOUNT ✓' : 'SIGN IN / GUEST'}
+            </button>
           </div>
 
           <div className="howto">
@@ -532,7 +539,9 @@ function TitleScreen({
             <span className="best-line">
               UNLOCKED <b>F{maxUnlocked}/{MAX_FLOOR}</b>
             </span>
-            <span className="best-line saved">✓ PROGRESS SAVED</span>
+            <button className={`best-line saved account-line${authUser && !authUser.anonymous ? ' linked' : ''}`} onClick={onOpenAccount}>
+              {authUser && !authUser.anonymous ? '✓ GOOGLE ACCOUNT' : 'GUEST · SAVE TO ACCOUNT'}
+            </button>
           </div>
         </div>
       )}
@@ -887,6 +896,11 @@ export default function App() {
   } | null>(null);
   const bestScoreRef = useRef<number>(store.loadSettings().bestScore);
   const [cloudState, setCloudState] = useState<cloud.CloudState>(cloud.cloudEnabled ? 'connecting' : 'local');
+  const [authUser, setAuthUser] = useState<cloud.AuthUser | null>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authMsg, setAuthMsg] = useState<string | null>(null);
+  const lastAuthId = useRef<string | null>(null);
   const [syncNote, setSyncNote] = useState<string | null>(null);
   const [linkCode, setLinkCode] = useState<string | null>(null);
   const [linkExpiry, setLinkExpiry] = useState<number>(0);
@@ -1040,6 +1054,97 @@ export default function App() {
     if (!cloud.cloudEnabled) return;
     void refreshBoard();
   }, [refreshBoard]);
+
+  /** Pulls the signed-in account's save, even before a name is claimed. */
+  const restoreAccountSave = useCallback(async () => {
+    try {
+      const pulled = await cloud.pullMySave();
+      if (pulled.status !== 'ok') return;
+      if (pulled.save) applyCloudSave(pulled.save);
+      if (pulled.name) {
+        const clean = store.cleanName(pulled.name);
+        playerNameRef.current = clean;
+        setPlayerName(clean);
+        store.saveSettings({ ...store.loadSettings(), name: clean, named: true });
+        if (pulled.floor > 0) {
+          const rec = store.recordClear(clean, pulled.floor);
+          if (rec.entry) setClears((prev) => mergeClearLists(prev, [rec.entry as ClearEntry]));
+        }
+      }
+      setCloudState('online');
+      setSyncNote('GOOGLE ACCOUNT CONNECTED · progress synced.');
+    } catch {
+      /* offline; local progress is still safe */
+    }
+  }, [applyCloudSave]);
+
+  useEffect(() => {
+    if (!cloud.cloudEnabled) return;
+    let active = true;
+    const handle = (user: cloud.AuthUser | null) => {
+      if (!active) return;
+      setAuthUser(user);
+      if (user && !user.anonymous && lastAuthId.current !== user.id) {
+        lastAuthId.current = user.id;
+        void restoreAccountSave();
+      }
+    };
+    void cloud.getAuthUser().then(handle);
+    const off = cloud.onAuthChange(handle);
+    return () => {
+      active = false;
+      off();
+    };
+  }, [restoreAccountSave]);
+
+  const handleConnectGoogle = useCallback(async () => {
+    if (authBusy) return;
+    setAuthBusy(true);
+    setAuthMsg(null);
+    try {
+      const res = await cloud.connectGoogle();
+      if (!res.ok) {
+        setAuthMsg(res.message ?? 'Google sign-in is unavailable right now.');
+        setAuthBusy(false);
+      }
+      // On success the browser redirects to Google and back.
+    } catch {
+      setAuthMsg('Google sign-in is unavailable right now.');
+      setAuthBusy(false);
+    }
+  }, [authBusy]);
+
+  const handleSignOut = useCallback(async () => {
+    if (authBusy) return;
+    setAuthBusy(true);
+    try {
+      await cloud.signOutAccount();
+      lastAuthId.current = null;
+      setAuthUser(null);
+      setAuthMsg('Signed out. Local progress stays on this device.');
+      setSyncNote('SIGNED OUT · local save only.');
+    } catch {
+      setAuthMsg('Could not sign out. Try again.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [authBusy]);
+
+  const handleSyncNow = useCallback(async () => {
+    if (authBusy) return;
+    setAuthBusy(true);
+    setAuthMsg(null);
+    try {
+      await restoreAccountSave();
+      const name = playerNameRef.current;
+      if (name) await pushSaveNow(name);
+      setAuthMsg('Progress synced to your Google account.');
+    } catch {
+      setAuthMsg('Could not reach cloud save. Try again.');
+    } finally {
+      setAuthBusy(false);
+    }
+  }, [authBusy, restoreAccountSave, pushSaveNow]);
 
   // Pull cloud save for the claimed name (cross-device progress sync).
   useEffect(() => {
@@ -1773,6 +1878,7 @@ export default function App() {
           showScores={showScores}
           shared={cloud.cloudEnabled}
           cloudState={cloudState}
+          authUser={authUser}
           syncNote={syncNote}
           onChangeStartFloor={setStartFloor}
           onPlay={play}
@@ -1785,6 +1891,12 @@ export default function App() {
             setShowScores((s) => !s);
           }}
           onSaveName={savePlayerName}
+          onOpenAccount={() => {
+            audio.unlock();
+            audio.click();
+            setAuthMsg(null);
+            setAccountOpen(true);
+          }}
           onRefresh={() => void refreshBoard()}
           onMute={toggleMute}
           onFullscreen={toggleFullscreen}
@@ -1797,6 +1909,54 @@ export default function App() {
           linkBusy={linkBusy}
           linkMsg={linkMsg}
         />
+      )}
+
+      {accountOpen && (
+        <div className="overlay dim" onClick={() => setAccountOpen(false)}>
+          <div className="panel narrow account-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Account">
+            <h2 className="panel-title">ACCOUNT</h2>
+            {!cloud.cloudEnabled ? (
+              <p className="keys">Cloud save is not configured for this build.</p>
+            ) : authUser && !authUser.anonymous ? (
+              <>
+                <p className="panel-sub">SIGNED IN WITH GOOGLE</p>
+                <div className="account-email">{authUser.email ?? authUser.name ?? 'Google account'}</div>
+                <p className="keys">Your floors, shards, skills and skins are stored in this account and restore on any device.</p>
+                {authMsg && <p className="name-hint">{authMsg}</p>}
+                <div className="btn-col">
+                  <button className="btn primary" disabled={authBusy} onClick={() => void handleSyncNow()}>
+                    {authBusy ? 'SYNCING…' : 'SYNC NOW'}
+                  </button>
+                  <button className="btn" disabled={authBusy} onClick={() => void handleSignOut()}>
+                    SIGN OUT
+                  </button>
+                  <button className="btn ghost" onClick={() => setAccountOpen(false)}>
+                    CLOSE
+                  </button>
+                </div>
+                <p className="keys">Board name: {playerName || 'not set — choose one in HIGH SCORES.'}</p>
+              </>
+            ) : (
+              <>
+                <p className="panel-sub">SAVE YOUR PROGRESS</p>
+                <p className="keys">
+                  Sign in with Google to keep your floors, shards, skills and skins on your account. Your guest progress is linked
+                  automatically.
+                </p>
+                {authMsg && <p className="name-hint">{authMsg}</p>}
+                <div className="btn-col">
+                  <button className="btn primary big" disabled={authBusy} onClick={() => void handleConnectGoogle()}>
+                    {authBusy ? 'CONNECTING…' : 'CONTINUE WITH GOOGLE'}
+                  </button>
+                  <button className="btn" disabled={authBusy} onClick={() => setAccountOpen(false)}>
+                    CONTINUE AS GUEST
+                  </button>
+                </div>
+                <p className="keys">Guest progress stays on this device only.</p>
+              </>
+            )}
+          </div>
+        </div>
       )}
 
       {shopOpen && (

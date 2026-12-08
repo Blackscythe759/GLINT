@@ -23,13 +23,17 @@ create table if not exists public.leaderboard (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint leaderboard_name_len check (char_length(name) between 1 and 10),
-  constraint leaderboard_floor_range check (floor between 0 and 100)
+  constraint leaderboard_floor_range check (floor between 0 and 200)
 );
 
 -- Idempotent upgrades for projects created before cloud save existed.
 alter table public.leaderboard add column if not exists save jsonb;
 alter table public.leaderboard add column if not exists link_code_hash text;
 alter table public.leaderboard add column if not exists link_code_expires_at timestamptz;
+
+-- The tower grew from 100 to 200 floors.
+alter table public.leaderboard drop constraint if exists leaderboard_floor_range;
+alter table public.leaderboard add constraint leaderboard_floor_range check (floor between 0 and 200);
 
 create unique index if not exists leaderboard_name_unique on public.leaderboard (name);
 create index if not exists leaderboard_floor_idx on public.leaderboard (floor desc, name asc);
@@ -91,7 +95,7 @@ declare
   clean text := upper(btrim(regexp_replace(coalesce(p_name, ''), '[[:space:]]+', ' ', 'g')));
   existing public.leaderboard%rowtype;
   total integer;
-  next_floor integer := least(100, greatest(1, coalesce(p_floor, 1)));
+  next_floor integer := least(200, greatest(1, coalesce(p_floor, 1)));
 begin
   if uid is null then
     return jsonb_build_object('status', 'auth');
@@ -153,6 +157,32 @@ begin
     set save = p_save, updated_at = now()
     where id = existing.id;
   return jsonb_build_object('status', 'ok');
+end;
+$$;
+
+-- Pulls the signed-in account's save by user id, so Google sign-in on a new
+-- device can restore progress without knowing the claimed name first.
+create or replace function public.pull_my_save()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  existing public.leaderboard%rowtype;
+begin
+  if uid is null then
+    return jsonb_build_object('status', 'auth');
+  end if;
+  select * into existing from public.leaderboard
+    where user_id = uid
+    order by updated_at desc
+    limit 1;
+  if not found then
+    return jsonb_build_object('status', 'empty');
+  end if;
+  return jsonb_build_object('status', 'ok', 'name', existing.name, 'floor', existing.floor, 'save', existing.save);
 end;
 $$;
 
@@ -277,6 +307,7 @@ revoke all on function public.claim_name(text) from public;
 revoke all on function public.submit_clear(text, integer) from public;
 revoke all on function public.push_save(text, jsonb) from public;
 revoke all on function public.pull_save(text) from public;
+revoke all on function public.pull_my_save() from public;
 revoke all on function public.generate_link_code(text) from public;
 revoke all on function public.claim_via_code(text) from public;
 revoke all on function public.get_board() from public;
@@ -285,6 +316,7 @@ grant execute on function public.claim_name(text) to anon, authenticated;
 grant execute on function public.submit_clear(text, integer) to anon, authenticated;
 grant execute on function public.push_save(text, jsonb) to anon, authenticated;
 grant execute on function public.pull_save(text) to anon, authenticated;
+grant execute on function public.pull_my_save() to anon, authenticated;
 grant execute on function public.generate_link_code(text) to anon, authenticated;
 grant execute on function public.claim_via_code(text) to anon, authenticated;
 grant execute on function public.get_board() to anon, authenticated;

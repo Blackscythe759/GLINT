@@ -2,7 +2,7 @@ import { MAX_FLOOR, PLAYER } from './config';
 
 // ---------------------------------------------------------------- types
 
-export type ArrowStatId = 'edge' | 'thruster' | 'hull' | 'wings' | 'magnet' | 'breaker' | 'force' | 'precision' | 'overcharge';
+export type ArrowStatId = 'edge' | 'thruster' | 'hull' | 'wings' | 'magnet' | 'breaker' | 'force' | 'precision' | 'overcharge' | 'overdrive' | 'capacitor' | 'aegis' | 'aerodynamics' | 'siphon' | 'shred';
 
 export type SkillId =
   | 'arc_chain'
@@ -213,6 +213,60 @@ export const ARROW_UPGRADES: readonly ArrowUpgradeDef[] = [
     maxLevel: 12,
     costs: [55, 100, 170, 250, 365, 515, 720, 990],
     describe: (lv) => `+${Math.round(lv * 3)}% mote charge · +${lv * 12}u pull`,
+  },
+  {
+    id: 'overdrive',
+    name: 'OVERDRIVE EDGE',
+    short: 'Slash Power',
+    color: '#f97316',
+    maxLevel: 12,
+    costs: [70, 120, 190, 280, 400, 560, 760, 1000, 1300, 1650, 2050, 2500],
+    describe: (lv) => `+${lv * 5}% slash damage`,
+  },
+  {
+    id: 'capacitor',
+    name: 'DASH CAPACITOR',
+    short: 'Extra Dashes',
+    color: '#0ea5e9',
+    maxLevel: 12,
+    costs: [75, 125, 195, 290, 410, 575, 785, 1030, 1330, 1680, 2080, 2530],
+    describe: (lv) => `+${Math.floor(lv / 4)} dash charge${Math.floor(lv / 4) === 1 ? '' : 's'}`,
+  },
+  {
+    id: 'aegis',
+    name: 'AEGIS PLATING',
+    short: 'HP & Grace',
+    color: '#34d399',
+    maxLevel: 12,
+    costs: [80, 135, 205, 300, 425, 590, 800, 1045, 1345, 1700, 2105, 2560],
+    describe: (lv) => `+${Math.floor(lv / 2)} max HP · +${(lv * 0.05).toFixed(2)}s grace`,
+  },
+  {
+    id: 'aerodynamics',
+    name: 'AERODYNAMICS',
+    short: 'Flight Speed',
+    color: '#fbbf24',
+    maxLevel: 12,
+    costs: [65, 110, 175, 260, 375, 530, 725, 960, 1245, 1580, 1965, 2400],
+    describe: (lv) => `+${lv * 2}% flight & dash speed`,
+  },
+  {
+    id: 'siphon',
+    name: 'MOTE SIPHON',
+    short: 'Mote Charge',
+    color: '#a78bfa',
+    maxLevel: 12,
+    costs: [60, 105, 170, 250, 360, 510, 700, 930, 1210, 1540, 1920, 2350],
+    describe: (lv) => `+${lv * 2}% mote charge`,
+  },
+  {
+    id: 'shred',
+    name: 'ARMOR SHRED',
+    short: 'Armor Pierce',
+    color: '#f87171',
+    maxLevel: 12,
+    costs: [85, 145, 215, 315, 445, 615, 825, 1075, 1375, 1725, 2125, 2575],
+    describe: (lv) => `+${lv * 5}% armor pierce`,
   },
 ] as const;
 
@@ -524,24 +578,30 @@ export function computePlayerStats(p: ProfileData): ComputedPlayerStats {
   const force = p.arrow.force || 0;
   const precision = p.arrow.precision || 0;
   const overcharge = p.arrow.overcharge || 0;
-  const total = edge + thruster + hull + wings + magnet + breaker + force + precision + overcharge;
+  const overdrive = p.arrow.overdrive || 0;
+  const capacitor = p.arrow.capacitor || 0;
+  const aegis = p.arrow.aegis || 0;
+  const aerodynamics = p.arrow.aerodynamics || 0;
+  const siphon = p.arrow.siphon || 0;
+  const shred = p.arrow.shred || 0;
+  const total = edge + thruster + hull + wings + magnet + breaker + force + precision + overcharge + overdrive + capacitor + aegis + aerodynamics + siphon + shred;
 
   return {
-    maxHp: PLAYER.maxHp + hull,
-    maxCharges: PLAYER.charges + (thruster >= 3 ? 1 : 0) + (thruster >= 7 ? 1 : 0),
+    maxHp: PLAYER.maxHp + hull + Math.floor(aegis / 2),
+    maxCharges: PLAYER.charges + (thruster >= 3 ? 1 : 0) + (thruster >= 7 ? 1 : 0) + (capacitor >= 4 ? 1 : 0) + (capacitor >= 8 ? 1 : 0),
     recharge: PLAYER.recharge * Math.pow(0.92, thruster),
-    speedMul: 1 + wings * 0.04,
-    dashSpeedMul: 1 + wings * 0.03,
-    slashDamage: 1 + edge * 0.35 + force * 0.15,
+    speedMul: 1 + wings * 0.04 + aerodynamics * 0.02,
+    dashSpeedMul: 1 + wings * 0.03 + aerodynamics * 0.02,
+    slashDamage: 1 + edge * 0.35 + force * 0.15 + overdrive * 0.05,
     slashReachBonus: wings * 3 + precision * 2,
     magnetRadius: 150 + magnet * 30 + overcharge * 12,
-    moteChargeGain: 0.25 + magnet * 0.04 + overcharge * 0.03,
+    moteChargeGain: 0.25 + magnet * 0.04 + overcharge * 0.03 + siphon * 0.02,
     goldChance: 0.08 + magnet * 0.015,
-    hurtInvuln: PLAYER.hurtInvuln + hull * 0.12,
+    hurtInvuln: PLAYER.hurtInvuln + hull * 0.12 + aegis * 0.05,
     breakerBlastR: breaker > 0 ? 90 + breaker * 22 : 0,
     breakerBlastDmg: breaker > 0 ? 0.55 + breaker * 0.35 : 0,
-    armorPierceFrac: breaker > 0 ? Math.min(1, breaker * 0.18) : 0,
-    visualTier: total >= 24 ? 3 : total >= 12 ? 2 : total >= 4 ? 1 : 0,
+    armorPierceFrac: Math.min(1, (breaker > 0 ? breaker * 0.18 : 0) + shred * 0.05),
+    visualTier: total >= 72 ? 3 : total >= 36 ? 2 : total >= 12 ? 1 : 0,
   };
 }
 
@@ -746,6 +806,12 @@ export function createDefaultProfile(): ProfileData {
       force: 0,
       precision: 0,
       overcharge: 0,
+      overdrive: 0,
+      capacitor: 0,
+      aegis: 0,
+      aerodynamics: 0,
+      siphon: 0,
+      shred: 0,
     },
     skills: {
       arc_chain: 0,

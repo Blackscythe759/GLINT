@@ -53,7 +53,7 @@ try {
   const fresh = createDefaultProfile();
   fresh.shards = 50000;
   store.saveProfile(fresh);
-  ok(countAffordableActions(fresh) === 10, 'nine arrow upgrades plus the default skin ultimate are purchasable on a fresh save');
+  ok(countAffordableActions(fresh) === 16, 'fifteen arrow upgrades plus the default skin ultimate are purchasable on a fresh save');
   for (const def of SKILLS) {
     const id = def.id;
     const res = def.slot === 'skill' ? store.upgradeSkill(id as SkillId) : store.upgradeUltimate(id as UltimateId);

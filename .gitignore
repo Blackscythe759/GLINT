@@ -17,3 +17,5 @@ Thumbs.db
 # Playwright / test artifacts
 shots/
 scripts/scratchpad/
+# Supabase CLI temp
+supabase/.temp/

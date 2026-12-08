@@ -262,6 +262,28 @@ export interface World {
   arena: number;
 }
 
+/** Raw behavior from one attempt, folded into the persistent play analysis. */
+export interface AttemptTelemetry {
+  floor: number;
+  cleared: boolean;
+  bossFight: boolean;
+  time: number;
+  damageTaken: number;
+  kills: number;
+  slicedBullets: number;
+  bestChain: number;
+  maxMult: number;
+  bossDamage: number;
+  bossMaxHp: number;
+  dashes: number;
+  distance: number;
+  slashHits: number;
+  skillCasts: number;
+  skillDamage: number;
+  dashDamage: number;
+  maxHp: number;
+}
+
 export interface FloorResult {
   score: number;
   wave: number;
@@ -278,6 +300,8 @@ export interface FloorResult {
   bestChain: number;
   maxMult: number;
   time: number;
+  /** what the player actually did, used to adapt the next attempt */
+  telemetry?: AttemptTelemetry;
   /** boss details, present when a boss or mini-boss was defeated on this floor */
   bossName?: string;
   bossSub?: string;

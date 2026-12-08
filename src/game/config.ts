@@ -480,6 +480,7 @@ export const STORAGE_KEYS = {
   clears: 'glint.clears.v1',
   settings: 'glint.settings.v1',
   profile: 'glint.profile.v1',
+  analysis: 'glint.analysis.v1',
 } as const;
 
   /** Shared board capacity. The menu pages through these and the game-over view shows the top few. */

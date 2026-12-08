@@ -215,6 +215,61 @@ begin
 end;
 $$;
 
+-- Learned play profile: one row per account (guest or Google). Owner-only.
+create table if not exists public.play_analyses (
+  user_id uuid primary key references auth.users (id) on delete cascade,
+  analysis jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.play_analyses enable row level security;
+revoke all on table public.play_analyses from anon, authenticated;
+revoke all on table public.play_analyses from public;
+
+create or replace function public.push_play_analysis(p_analysis jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    return jsonb_build_object('status', 'auth');
+  end if;
+  if p_analysis is null or jsonb_typeof(p_analysis) <> 'object' then
+    return jsonb_build_object('status', 'invalid');
+  end if;
+  insert into public.play_analyses (user_id, analysis, updated_at)
+    values (uid, p_analysis, now())
+    on conflict (user_id) do update
+      set analysis = excluded.analysis, updated_at = now();
+  return jsonb_build_object('status', 'ok');
+end;
+$$;
+
+create or replace function public.pull_play_analysis()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid := auth.uid();
+  existing public.play_analyses%rowtype;
+begin
+  if uid is null then
+    return jsonb_build_object('status', 'auth');
+  end if;
+  select * into existing from public.play_analyses where user_id = uid;
+  if not found then
+    return jsonb_build_object('status', 'empty');
+  end if;
+  return jsonb_build_object('status', 'ok', 'analysis', existing.analysis);
+end;
+$$;
+
 -- Mints a short-lived (10 min) single-use link code. Owner-only. Returns plaintext code once.
 create or replace function public.generate_link_code(p_name text)
 returns jsonb
@@ -308,6 +363,8 @@ revoke all on function public.submit_clear(text, integer) from public;
 revoke all on function public.push_save(text, jsonb) from public;
 revoke all on function public.pull_save(text) from public;
 revoke all on function public.pull_my_save() from public;
+revoke all on function public.push_play_analysis(jsonb) from public;
+revoke all on function public.pull_play_analysis() from public;
 revoke all on function public.generate_link_code(text) from public;
 revoke all on function public.claim_via_code(text) from public;
 revoke all on function public.get_board() from public;
@@ -317,6 +374,8 @@ grant execute on function public.submit_clear(text, integer) to anon, authentica
 grant execute on function public.push_save(text, jsonb) to anon, authenticated;
 grant execute on function public.pull_save(text) to anon, authenticated;
 grant execute on function public.pull_my_save() to anon, authenticated;
+grant execute on function public.push_play_analysis(jsonb) to anon, authenticated;
+grant execute on function public.pull_play_analysis() to anon, authenticated;
 grant execute on function public.generate_link_code(text) to anon, authenticated;
 grant execute on function public.claim_via_code(text) to anon, authenticated;
 grant execute on function public.get_board() to anon, authenticated;

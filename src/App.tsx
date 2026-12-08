@@ -3,6 +3,7 @@ import { ArmoryModal, type ArmoryTab } from './components/ArmoryModal';
 import { HowToPlay } from './components/HowToPlay';
 import { BossBriefing, SkillUnlockReward } from './components/BossBriefing';
 import { getBossEncounter } from './game/bosses';
+import * as adaptive from './game/adaptive';
 import { audio } from './game/audio';
 import { MAX_CLEARS, MAX_FLOOR, SECTORS } from './game/config';
 import { Game } from './game/game';
@@ -862,6 +863,9 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<Game | null>(null);
   const hudEls = useRef<HudElements>({});
+  const [analysis, setAnalysis] = useState<adaptive.PlayAnalysis>(() => adaptive.loadAnalysis());
+  const analysisRef = useRef<adaptive.PlayAnalysis>(analysis);
+  const analysisPushTimer = useRef<number | null>(null);
 
   const [screen, setScreen] = useState<Screen>('title');
   const [clears, setClears] = useState<ClearEntry[]>(() => store.loadClears());
@@ -961,6 +965,54 @@ export default function App() {
       void pushSaveNow(name);
     }, 1500);
   }, [pushSaveNow]);
+
+  /** Persists the learned play profile and applies it to the live game. */
+  const applyAnalysis = useCallback((next: adaptive.PlayAnalysis) => {
+    const powered = adaptive.withPower(next, store.loadProfile());
+    analysisRef.current = powered;
+    setAnalysis(powered);
+    adaptive.saveAnalysis(powered);
+    gameRef.current?.syncAnalysis(powered);
+  }, []);
+
+  const pushAnalysisNow = useCallback(async (a?: adaptive.PlayAnalysis) => {
+    if (!cloud.cloudEnabled) return;
+    try {
+      await cloud.pushPlayAnalysis(a ?? analysisRef.current);
+    } catch {
+      /* offline: the local analysis still adapts this session */
+    }
+  }, []);
+
+  const schedulePushAnalysis = useCallback(() => {
+    if (!cloud.cloudEnabled) return;
+    if (analysisPushTimer.current) window.clearTimeout(analysisPushTimer.current);
+    analysisPushTimer.current = window.setTimeout(() => {
+      analysisPushTimer.current = null;
+      void pushAnalysisNow();
+    }, 1200);
+  }, [pushAnalysisNow]);
+
+  /** Folds one real attempt into the analysis and queues the cloud copy. */
+  const recordAnalysis = useCallback((r: FloorResult, p: ProfileData) => {
+    if (!r.telemetry) return;
+    applyAnalysis(adaptive.recordAttempt(analysisRef.current, r.telemetry, p));
+    schedulePushAnalysis();
+  }, [applyAnalysis, schedulePushAnalysis]);
+
+  /** Restores the account's learned play profile (guest accounts included). */
+  const restorePlayAnalysis = useCallback(async () => {
+    if (!cloud.cloudEnabled) return;
+    try {
+      const pulled = await cloud.pullPlayAnalysis();
+      if (pulled.status === 'ok' && pulled.analysis) {
+        applyAnalysis(adaptive.mergeAnalysis(analysisRef.current, pulled.analysis));
+        setCloudState('online');
+      }
+    } catch {
+      /* keep the local analysis */
+    }
+  }, [applyAnalysis]);
 
   const handleProfileChange = useCallback((next: ProfileData) => {
     setProfile(next);
@@ -1096,6 +1148,25 @@ export default function App() {
       off();
     };
   }, [restoreAccountSave]);
+
+  // Pull the learned play profile for whichever identity is active. This runs
+  // for anonymous guests too, so their analysis survives reloads.
+  useEffect(() => {
+    if (!cloud.cloudEnabled) return;
+    let active = true;
+    let seen = '';
+    const handle = (user: cloud.AuthUser | null) => {
+      if (!active || !user || seen === user.id) return;
+      seen = user.id;
+      void restorePlayAnalysis();
+    };
+    void cloud.getAuthUser().then(handle);
+    const off = cloud.onAuthChange(handle);
+    return () => {
+      active = false;
+      off();
+    };
+  }, [restorePlayAnalysis]);
 
   const handleConnectGoogle = useCallback(async () => {
     if (authBusy) return;
@@ -1306,6 +1377,7 @@ export default function App() {
     setBestScore(nextBest);
     setProfile(report.profile);
     g.syncProfile(report.profile);
+    recordAnalysis(snap, report.profile);
     g.best = nextBest;
     const name = playerNameRef.current;
     if (name) {
@@ -1358,6 +1430,7 @@ export default function App() {
       setProfile(report.profile);
       setStartFloor(Math.min(MAX_FLOOR, r.wave + 1));
       game.syncProfile(report.profile);
+      recordAnalysis(r, report.profile);
       const oldBest = bestScoreRef.current;
       const nextBest = store.recordBestScore(r.score);
       const isNewHighScore = r.score > oldBest;
@@ -1400,6 +1473,7 @@ export default function App() {
       });
       setProfile(report.profile);
       game.syncProfile(report.profile);
+      recordAnalysis(r, report.profile);
 
       const oldBest = bestScoreRef.current;
       const nextBest = store.recordBestScore(r.score);
@@ -1924,6 +1998,7 @@ export default function App() {
                 <p className="panel-sub">SIGNED IN WITH GOOGLE</p>
                 <div className="account-email">{authUser.email ?? authUser.name ?? 'Google account'}</div>
                 <p className="keys">Your floors, shards, skills and skins are stored in this account and restore on any device.</p>
+                <p className="keys">PLAY ANALYSIS · {adaptive.describeAnalysis(analysis)}</p>
                 {authMsg && <p className="name-hint">{authMsg}</p>}
                 <div className="btn-col">
                   <button className="btn primary" disabled={authBusy} onClick={() => void handleSyncNow()}>
@@ -1946,6 +2021,7 @@ export default function App() {
                   automatically.
                 </p>
                 {authMsg && <p className="name-hint">{authMsg}</p>}
+                <p className="keys">PLAY ANALYSIS · {adaptive.describeAnalysis(analysis)}</p>
                 <div className="btn-col">
                   <button className="btn primary big" disabled={authBusy} onClick={() => void handleConnectGoogle()}>
                     {authBusy ? 'CONNECTING…' : 'CONTINUE WITH GOOGLE'}

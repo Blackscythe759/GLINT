@@ -282,6 +282,29 @@ export async function pullMySave(): Promise<{ status: CloudResult; name: string;
   };
 }
 
+/** Stores this account's learned play profile (guests included). */
+export async function pushPlayAnalysis(analysis: unknown): Promise<CloudResult> {
+  if (!cloudEnabled) return 'ok';
+  await timed(ensureAuth());
+  const { data, error } = await timed(sb().rpc('push_play_analysis', { p_analysis: analysis }));
+  if (error) throw new Error(error.message);
+  return statusOf(data);
+}
+
+/** Pulls the learned play profile for the signed-in account. */
+export async function pullPlayAnalysis(): Promise<{ status: CloudResult; analysis: unknown }> {
+  if (!cloudEnabled) return { status: 'empty', analysis: null };
+  await timed(ensureAuth());
+  const { data, error } = await timed(sb().rpc('pull_play_analysis'));
+  if (error) throw new Error(error.message);
+  const payload = (Array.isArray(data) ? data[0] : data) as { status?: string; analysis?: unknown } | null;
+  const status = payload?.status;
+  return {
+    status: status === 'ok' || status === 'empty' || status === 'auth' ? status : 'error',
+    analysis: payload?.analysis ?? null,
+  };
+}
+
 /** Pulls the owning device's cloud save. */
 export async function pullSave(name: string): Promise<{ status: CloudResult; save: unknown; floor: number }> {
   if (!cloudEnabled) return { status: 'ok', save: null, floor: 0 };

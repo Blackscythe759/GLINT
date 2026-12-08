@@ -15,6 +15,10 @@ export interface BossCombat {
   audio: AudioEngine;
   floor: number;
   speed: number;
+  /** adaptive pressure learned from this player */
+  tempo: number;
+  hazardWarning: number;
+  hazardDuration: number;
   shot: (x: number, y: number, angle: number, speed: number, color: string, r?: number, options?: { turn?: number; delay?: number }) => void;
   later: (delay: number, action: () => void) => void;
   hurt: (x: number, y: number) => void;
@@ -23,7 +27,12 @@ export interface BossCombat {
 function mark(c: BossCombat, e: Enemy, shape: BossHazard['shape'], x: number, y: number, r: number,
   warning = .95, duration = .28, x2 = x, y2 = y, burst = 0): void {
   if (c.world.hazards.length >= 32) return;
-  c.world.hazards.push({ ownerId: e.id, shape, x, y, x2, y2, r, warning, duration, color: e.color, age: 0, burst, fired: false });
+  c.world.hazards.push({
+    ownerId: e.id, shape, x, y, x2, y2, r,
+    warning: warning * c.hazardWarning,
+    duration: duration * c.hazardDuration,
+    color: e.color, age: 0, burst, fired: false,
+  });
 }
 
 function ring(c: BossCombat, e: Enemy, count: number, angle: number, speed = 265, gap = false, inward = false, turn = 0): void {
@@ -287,7 +296,7 @@ export function updateBoss(c: BossCombat, e: Enemy, dt: number, active: boolean)
     mark(c, e, shape, e.x, e.y, 220 + (ordinal % 4) * 20, 1.0, 2.2);
   }
   const tempoBase = (1 + e.phase * .12) * (e.overloaded ? 2 : 1) * (0.6 + Math.min(1, c.floor / 40) * 0.4);
-  const tempo = c.floor >= 101 ? tempoBase * (0.85 + Math.random() * 0.3) : tempoBase;
+  const tempo = (c.floor >= 101 ? tempoBase * (0.85 + Math.random() * 0.3) : tempoBase) * c.tempo;
   const charging = encounter.id === 'twin-lunge' || encounter.id === 'zigzag-dive';
   switch (e.state) {
     case ST.SPAWN:

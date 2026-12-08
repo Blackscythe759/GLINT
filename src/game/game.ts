@@ -45,8 +45,9 @@ import {
   type ProfileData,
 } from './progression';
 import { render } from './render';
+import * as adaptive from './adaptive';
 import * as store from './storage';
-import type { Enemy, FloorResult, Mote, Pickup, Screen, View, World } from './types';
+import type { AttemptTelemetry, Enemy, FloorResult, Mote, Pickup, Screen, View, World } from './types';
 
 const MAX_BULLETS = 96;
 const MAX_BLADES = 36;
@@ -343,6 +344,16 @@ export class Game {
   private readonly hud: Hud;
   private profile: ProfileData = createDefaultProfile();
   private stats: ComputedPlayerStats = computePlayerStats(this.profile);
+  private analysis: adaptive.PlayAnalysis = adaptive.loadAnalysis();
+  private adaptive = adaptive.modifiersFor(this.analysis);
+  /** per-attempt telemetry, folded into the play analysis when the floor ends */
+  private tDashes = 0;
+  private tDistance = 0;
+  private tSlashHits = 0;
+  private tSkillCasts = 0;
+  private tSkillDamage = 0;
+  private tDashDamage = 0;
+  private tBossMaxHp = 0;
   private raf = 0;
   private last = 0;
   private running = false;
@@ -411,6 +422,13 @@ export class Game {
   syncProfile(p?: ProfileData): void {
     this.profile = p ?? store.loadProfile();
     this.stats = computePlayerStats(this.profile);
+    this.syncAnalysis(this.analysis);
+  }
+
+  /** Applies the latest learned play profile to every subsequent floor. */
+  syncAnalysis(a?: adaptive.PlayAnalysis): void {
+    this.analysis = adaptive.withPower(a ?? adaptive.loadAnalysis(), this.profile);
+    this.adaptive = adaptive.modifiersFor(this.analysis);
   }
 
   // ------------------------------------------------------------ lifecycle
@@ -567,6 +585,13 @@ export class Game {
     this.makeBg();
     this.fx.clear();
 
+    this.tDashes = 0;
+    this.tDistance = 0;
+    this.tSlashHits = 0;
+    this.tSkillCasts = 0;
+    this.tSkillDamage = 0;
+    this.tDashDamage = 0;
+    this.tBossMaxHp = 0;
     this.wave = targetFloor - 1;
     this.waveState = 2;
     this.waveT = 0.35;
@@ -690,6 +715,7 @@ export class Game {
       bestChain: w.bestChain,
       maxMult: w.maxMult,
       time: w.playTime,
+      telemetry: this.attemptTelemetry(false),
     };
   }
 
@@ -1093,6 +1119,7 @@ export class Game {
 
     const moved = Math.hypot(p.x - p.px, p.y - p.py);
     p.moved += moved;
+    if (!w.demo) this.tDistance += moved;
     if (moved > 1.5) {
       p.trail.push(p.x, p.y);
       const max = PLAYER.trailLen * 2;
@@ -1197,10 +1224,12 @@ export class Game {
     }
     p.skillCd = p.skillMaxCd = def.cooldown?.(level) ?? 30;
     p.invuln = Math.max(p.invuln, 0.6);
+    this.tSkillCasts += 1;
   }
 
   private damageEnemyBySkill(e: Enemy, dmg: number, fromX: number, fromY: number, pushForce = 220): void {
     if (!e.alive || e.phased) return;
+    const before = Math.max(0, e.hp);
     const dx = e.x - fromX;
     const dy = e.y - fromY;
     const d = Math.hypot(dx, dy) || 1;
@@ -1221,6 +1250,8 @@ export class Game {
       e.flash = 1;
       if (e.bossKind !== 'none') this.world.bossDamage += dealt;
     }
+
+    this.tSkillDamage += Math.max(0, before - Math.max(0, e.hp));
 
     if (e.hp <= 0) {
       this.killEnemy(e, true);
@@ -1400,6 +1431,7 @@ export class Game {
       dx = Math.cos(p.angle);
       dy = Math.sin(p.angle);
     }
+    if (!w.demo) this.tDashes += 1;
     if (w.pw[POWER.FRENZY] <= 0) p.charges -= 1;
     p.dashT = PLAYER.dashTime;
     p.dashGrace = PLAYER.dashGrace;
@@ -1536,6 +1568,12 @@ export class Game {
         bossKind: s.bossKind,
         floor: s.floor,
       });
+      const hpMul = enemy.bossKind !== 'none' ? this.adaptive.bossHpMul : this.adaptive.enemyHpMul;
+      if (hpMul !== 1) {
+        enemy.hp = Math.max(1, Math.round(enemy.hp * hpMul * 10) / 10);
+        enemy.maxHp = enemy.hp;
+      }
+      if (enemy.bossKind !== 'none') this.tBossMaxHp = enemy.maxHp;
       w.enemies.push(enemy);
       this.fx.ring(s.x, s.y, enemy.color, 8, enemy.r * 2.2 + 24, 0.35, enemy.bossKind !== 'none' ? 5 : 3);
       if (enemy.bossKind !== 'none') {
@@ -1551,7 +1589,11 @@ export class Game {
     const world = this.world;
     return {
       world, fx: this.fx, grid: this.grid, audio: this.audio, floor: this.wave, speed: this.speedMul,
-      shot: (x, y, a, speed, color, r, options) => this.fireBullet(x, y, a, speed, color, r, options),
+      tempo: this.adaptive.bossTempoMul,
+      hazardWarning: this.adaptive.hazardWarningMul,
+      hazardDuration: this.adaptive.hazardDurationMul,
+      shot: (x, y, a, speed, color, r, options) =>
+        this.fireBullet(x, y, a, speed * this.adaptive.bulletSpeedMul, color, r, options),
       later: (delay, action) => this.after(delay, () => {
         if (this.world === world && this.screen === 'playing' && !this.floorClearing) action();
       }),
@@ -1646,6 +1688,7 @@ export class Game {
     if (e.hitCd > 0 || !e.alive || e.phased) return;
     const w = this.world;
     const p = w.player;
+    if (!w.demo) this.tSlashHits += 1;
     const slashDmg = w.demo ? 1 : this.stats.slashDamage;
     const isBoss = e.bossKind !== 'none';
 
@@ -1681,6 +1724,7 @@ export class Game {
       // Armor Breaker upgrade bleeds pierce damage straight through to HP!
       const bleed = w.demo ? 0 : slashDmg * this.stats.armorPierceFrac;
       if (bleed > 0 && e.alive) {
+        if (!w.demo) this.tDashDamage += Math.min(bleed, Math.max(0, e.hp));
         e.hp -= bleed;
         if (e.hp <= 0) this.killEnemy(e, true);
       }
@@ -1690,6 +1734,7 @@ export class Game {
     // Stagger: a boss that has just attacked is open. A dash into it then deals double damage.
     const staggered = isBoss && e.state === ST.RECOVER;
     const dealt = slashDmg * (staggered ? 1.5 : 1);
+    if (!w.demo) this.tDashDamage += Math.min(dealt, Math.max(0, e.hp));
     e.hp -= dealt;
     if (isBoss) w.bossDamage += Math.min(dealt, dealt + e.hp);
     e.flash = 1;
@@ -2171,6 +2216,7 @@ export class Game {
       bestChain: w.bestChain,
       maxMult: w.maxMult,
       time: w.playTime,
+      telemetry: this.attemptTelemetry(true),
       bossName: this.defeatedBoss?.name,
       bossSub: this.defeatedBoss?.sub,
       bossTip: this.defeatedBoss?.tip,
@@ -2210,7 +2256,33 @@ export class Game {
       bestChain: w.bestChain,
       maxMult: w.maxMult,
       time: w.playTime,
+      telemetry: this.attemptTelemetry(false),
     });
+  }
+
+  /** Snapshot of behavior since the current floor began. */
+  private attemptTelemetry(cleared: boolean): AttemptTelemetry {
+    const w = this.world;
+    return {
+      floor: Math.max(1, this.wave),
+      cleared,
+      bossFight: isLevelBossFloor(this.wave) || isMiniBossFloor(this.wave),
+      time: w.playTime,
+      damageTaken: w.damageTaken,
+      kills: w.kills,
+      slicedBullets: w.slicedBullets,
+      bestChain: w.bestChain,
+      maxMult: w.maxMult,
+      bossDamage: w.bossDamage,
+      bossMaxHp: this.tBossMaxHp,
+      dashes: this.tDashes,
+      distance: this.tDistance,
+      slashHits: this.tSlashHits,
+      skillCasts: this.tSkillCasts,
+      skillDamage: this.tSkillDamage,
+      dashDamage: this.tDashDamage,
+      maxHp: w.player.maxHp,
+    };
   }
 
   // ------------------------------------------------------------ motes & power-ups
@@ -2481,12 +2553,13 @@ export class Game {
     cap: number;
   } {
     const f = n <= 100 ? n : 100 + (n - 100) * 2;
-    const speedMul = 1 + 0.012 * (f - 1);
-    const windupMul = clamp(1 - 0.005 * (f - 1), 0.55, 1);
-    const eliteChance = f < 11 ? 0 : clamp(0.07 + (f - 11) * 0.007, 0, 0.65);
-    const budget = floorBudget(f, this.density);
-    const interval = Math.max(0.75, 2.5 - 0.024 * f);
-    const cap = Math.max(6, Math.round(Math.min(48, 7 + 0.45 * f) * this.density));
+    const a = this.adaptive;
+    const speedMul = (1 + 0.012 * (f - 1)) * a.speedMul;
+    const windupMul = clamp(1 - 0.005 * (f - 1), 0.55, 1) * a.windupMul;
+    const eliteChance = clamp((f < 11 ? 0 : clamp(0.07 + (f - 11) * 0.007, 0, 0.65)) + a.eliteBonus, 0, 0.82);
+    const budget = floorBudget(f, this.density) * a.countMul;
+    const interval = Math.max(0.55, (2.5 - 0.024 * f) / a.paceMul);
+    const cap = Math.max(6, Math.round(Math.min(56, 7 + 0.45 * f) * this.density * a.countMul));
     return { speedMul, windupMul, eliteChance, budget, interval, cap };
   }
 

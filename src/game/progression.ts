@@ -2,7 +2,7 @@ import { MAX_FLOOR, PLAYER } from './config';
 
 // ---------------------------------------------------------------- types
 
-export type ArrowStatId = 'edge' | 'thruster' | 'hull' | 'wings' | 'magnet' | 'breaker';
+export type ArrowStatId = 'edge' | 'thruster' | 'hull' | 'wings' | 'magnet' | 'breaker' | 'force' | 'precision' | 'overcharge';
 
 export type SkillId =
   | 'arc_chain'
@@ -169,6 +169,33 @@ export const ARROW_UPGRADES: readonly ArrowUpgradeDef[] = [
       lv === 0
         ? 'No pierce shockwave yet'
         : `${90 + lv * 22}u shockwave · ${Math.min(100, lv * 18)}% armor bleed`,
+  },
+  {
+    id: 'force',
+    name: 'FORCE CORE',
+    short: 'Slash Force',
+    color: '#f97316',
+    maxLevel: 8,
+    costs: [75, 135, 220, 320, 465, 660, 920, 1250],
+    describe: (lv) => `+${lv * 15}% slash damage · heavier knockback`,
+  },
+  {
+    id: 'precision',
+    name: 'FOCUS LENS',
+    short: 'Slash Reach',
+    color: '#a78bfa',
+    maxLevel: 8,
+    costs: [60, 115, 190, 285, 420, 595, 830, 1140],
+    describe: (lv) => `+${lv * 2}u slash width · tighter aim`,
+  },
+  {
+    id: 'overcharge',
+    name: 'OVERCHARGE COIL',
+    short: 'Mote Charge',
+    color: '#34d399',
+    maxLevel: 8,
+    costs: [55, 100, 170, 250, 365, 515, 720, 990],
+    describe: (lv) => `+${Math.round(lv * 3)}% mote charge · +${lv * 12}u pull`,
   },
 ] as const;
 
@@ -435,7 +462,10 @@ export function computePlayerStats(p: ProfileData): ComputedPlayerStats {
   const wings = p.arrow.wings || 0;
   const magnet = p.arrow.magnet || 0;
   const breaker = p.arrow.breaker || 0;
-  const total = edge + thruster + hull + wings + magnet + breaker;
+  const force = p.arrow.force || 0;
+  const precision = p.arrow.precision || 0;
+  const overcharge = p.arrow.overcharge || 0;
+  const total = edge + thruster + hull + wings + magnet + breaker + force + precision + overcharge;
 
   return {
     maxHp: PLAYER.maxHp + hull,
@@ -443,10 +473,10 @@ export function computePlayerStats(p: ProfileData): ComputedPlayerStats {
     recharge: PLAYER.recharge * Math.pow(0.92, thruster),
     speedMul: 1 + wings * 0.04,
     dashSpeedMul: 1 + wings * 0.03,
-    slashDamage: 1 + edge * 0.35,
-    slashReachBonus: wings * 3,
-    magnetRadius: 125 + magnet * 28,
-    moteChargeGain: 0.25 + magnet * 0.04,
+    slashDamage: 1 + edge * 0.35 + force * 0.15,
+    slashReachBonus: wings * 3 + precision * 2,
+    magnetRadius: 125 + magnet * 28 + overcharge * 12,
+    moteChargeGain: 0.25 + magnet * 0.04 + overcharge * 0.03,
     goldChance: 0.08 + magnet * 0.015,
     hurtInvuln: PLAYER.hurtInvuln + hull * 0.12,
     breakerBlastR: breaker > 0 ? 90 + breaker * 22 : 0,
@@ -623,6 +653,9 @@ export function createDefaultProfile(): ProfileData {
       wings: 0,
       magnet: 0,
       breaker: 0,
+      force: 0,
+      precision: 0,
+      overcharge: 0,
     },
     skills: {
       arc_chain: 0,

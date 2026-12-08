@@ -1607,6 +1607,93 @@ export default function App() {
         <em>DASH</em>
       </button>
 
+      {/* Virtual movement joystick for touch play */}
+      {touch && screen === 'playing' && (
+        <div
+          className="joy-base"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            const r = e.currentTarget.getBoundingClientRect();
+            const cx = r.left + r.width / 2;
+            const cy = r.top + r.height / 2;
+            (e.currentTarget as any)._joyCx = cx;
+            (e.currentTarget as any)._joyCy = cy;
+            (e.currentTarget as any)._joyPid = e.pointerId;
+            const dx = e.clientX - cx;
+            const dy = e.clientY - cy;
+            const max = 46;
+            const d = Math.hypot(dx, dy) || 1;
+            const s = d > max ? max / d : 1;
+            const kx = (dx * s) / max;
+            const ky = (dy * s) / max;
+            const knob = (e.currentTarget as any)._knob as HTMLDivElement | null;
+            if (knob) knob.style.transform = `translate(${dx * s}px, ${dy * s}px)`;
+            const g = gameRef.current;
+            if (g) {
+              g.input.joyX = kx;
+              g.input.joyY = ky;
+              g.input.joyActive = d > 6;
+            }
+          }}
+          onPointerMove={(e) => {
+            const t = e.currentTarget as any;
+            if (t._joyPid !== e.pointerId) return;
+            e.preventDefault();
+            const cx = t._joyCx as number;
+            const cy = t._joyCy as number;
+            const dx = e.clientX - cx;
+            const dy = e.clientY - cy;
+            const max = 46;
+            const d = Math.hypot(dx, dy) || 1;
+            const s = d > max ? max / d : 1;
+            const kx = (dx * s) / max;
+            const ky = (dy * s) / max;
+            const knob = t._knob as HTMLDivElement | null;
+            if (knob) knob.style.transform = `translate(${dx * s}px, ${dy * s}px)`;
+            const g = gameRef.current;
+            if (g) {
+              g.input.joyX = kx;
+              g.input.joyY = ky;
+              g.input.joyActive = d > 6;
+            }
+          }}
+          onPointerUp={(e) => {
+            const t = e.currentTarget as any;
+            if (t._joyPid !== e.pointerId) return;
+            t._joyPid = null;
+            const knob = t._knob as HTMLDivElement | null;
+            if (knob) knob.style.transform = 'translate(0px, 0px)';
+            const g = gameRef.current;
+            if (g) {
+              g.input.joyX = 0;
+              g.input.joyY = 0;
+              g.input.joyActive = false;
+            }
+          }}
+          onPointerCancel={(e) => {
+            const t = e.currentTarget as any;
+            t._joyPid = null;
+            const knob = t._knob as HTMLDivElement | null;
+            if (knob) knob.style.transform = 'translate(0px, 0px)';
+            const g = gameRef.current;
+            if (g) {
+              g.input.joyX = 0;
+              g.input.joyY = 0;
+              g.input.joyActive = false;
+            }
+          }}
+        >
+          <div
+            className="joy-knob"
+            ref={(node) => {
+              const base = (node?.parentElement as any);
+              if (base) base._knob = node;
+            }}
+          />
+        </div>
+      )}
+
       {screen === 'title' && !armoryModal.open && (
         <TitleScreen
           touch={touch}

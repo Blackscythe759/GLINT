@@ -980,7 +980,10 @@ export class Game {
       const inp = this.input;
       const wantDash = inp.takeDash();
       const wantSkill = inp.takeSkill();
-      if (inp.dragging) {
+      if (inp.joyActive) {
+        ix = inp.joyX;
+        iy = inp.joyY;
+      } else if (inp.dragging) {
         touch = true;
         const k = PLAYER.touchGain / this.view.scale / dt;
         let vx = inp.dragX * k;

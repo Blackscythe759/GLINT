@@ -2238,3 +2238,28 @@ button {
     animation: none;
   }
 }
+
+/* virtual movement joystick (touch) */
+.joy-base {
+  position: absolute;
+  z-index: 3;
+  left: calc(28px + var(--sal));
+  bottom: calc(28px + var(--sab));
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, rgba(255,255,255,0.08), rgba(255,255,255,0.02));
+  border: 1px solid rgba(255,255,255,0.18);
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+.joy-knob {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, rgba(251,191,36,0.85), rgba(245,158,11,0.55));
+  box-shadow: 0 0 16px rgba(245,158,11,0.35);
+  pointer-events: none;
+  will-change: transform;
+}

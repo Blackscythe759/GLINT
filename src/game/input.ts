@@ -30,6 +30,10 @@ export class Input {
   /** accumulated pointer movement since last read, in CSS px */
   dragX = 0;
   dragY = 0;
+  /** virtual joystick state (touch UI) */
+  joyX = 0;
+  joyY = 0;
+  joyActive = false;
 
   onPause: (() => void) | null = null;
   onRestart: (() => void) | null = null;
@@ -128,6 +132,9 @@ export class Input {
     this.dragging = false;
     this.dragX = 0;
     this.dragY = 0;
+    this.joyX = 0;
+    this.joyY = 0;
+    this.joyActive = false;
   };
 
   private onContext = (e: Event): void => {

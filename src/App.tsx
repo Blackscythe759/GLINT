@@ -1102,7 +1102,9 @@ export default function App() {
     setAuthBusy(true);
     setAuthMsg(null);
     try {
-      const res = await cloud.connectGoogle();
+      const p = store.loadProfile();
+      const hasProgress = !!playerNameRef.current || p.unlockedFloor > 1 || p.clearedFloors.length > 0;
+      const res = await cloud.connectGoogle(hasProgress);
       if (!res.ok) {
         setAuthMsg(res.message ?? 'Google sign-in is unavailable right now.');
         setAuthBusy(false);

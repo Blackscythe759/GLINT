@@ -69,10 +69,10 @@ function oauthRedirect(): string {
  * Connects Google to this player. Guests try to link first so their existing
  * device progress keeps the same Supabase user; other sessions use sign-in.
  */
-export async function connectGoogle(): Promise<{ ok: boolean; message?: string }> {
+export async function connectGoogle(preserveGuestProgress = true): Promise<{ ok: boolean; message?: string }> {
   if (!cloudEnabled) return { ok: false, message: 'Cloud save is not configured.' };
   const current = await getAuthUser();
-  if (current?.anonymous) {
+  if (preserveGuestProgress && current?.anonymous) {
     const { error } = await sb().auth.linkIdentity({
       provider: 'google',
       options: { redirectTo: oauthRedirect() },

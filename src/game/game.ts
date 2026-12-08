@@ -11,7 +11,6 @@ import {
   ROSTER_COUNT,
   ROSTER_UNLOCK_FLOOR,
   rosterHpScale,
-  rosterWeight,
   CHAIN_WORDS,
   COL,
   ENEMY,
@@ -40,6 +39,7 @@ import {
   computePlayerStats,
   createDefaultProfile,
   getUltimateDef,
+  skinForId,
   type SkillId,
   type ComputedPlayerStats,
   type ProfileData,
@@ -54,14 +54,6 @@ const MAX_BLADES = 36;
 const MAX_WAKES = 48;
 
 let nextEnemyId = 1;
-
-export const SKIN_COLORS: Record<string, string> = {
-  default: '#fde68a',
-  abyss: '#60a5fa',
-  solar: '#fbbf24',
-  void: '#a78bfa',
-  omega: '#f87171',
-};
 
 function floorTip(n: number): string {
   const k = Math.floor((n - 1) / 5);
@@ -136,7 +128,7 @@ function createWorld(
       readyPulse: 0,
       thrust: 0,
       visualTier: demo ? 0 : stats.visualTier,
-      skin: demo ? COL.player : (SKIN_COLORS[profile.skin] || COL.player),
+      skin: demo ? COL.player : skinForId(profile.skin).color,
       skillCd: 0,
       skillMaxCd,
       teleportT: 0,
@@ -368,7 +360,7 @@ export class Game {
   private clearCelebrationT = 0;
   private floorClearing = false;
   private overLock = 0;
-  /** Current floor (1..100). */
+  /** Current floor (1..MAX_FLOOR). */
   wave = 0;
   private currentStartFloor = 1;
   /** Cumulative score across consecutive cleared floors in a climb */
@@ -2215,7 +2207,7 @@ export class Game {
 
     if (isFinal) {
       this.audio.victory();
-      this.fx.banner('TOWER CONQUERED!', `100 FLOORS CLEARED · +${fmt(bonus)}`, '#fbbf24', '#22d3ee', 0.24, 42, 2.2);
+      this.fx.banner('TOWER CONQUERED!', `${MAX_FLOOR} FLOORS CLEARED · +${fmt(bonus)}`, '#fbbf24', '#22d3ee', 0.24, 42, 2.2);
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * TAU;
         const fx = w.w / 2 + Math.cos(a) * 160;
@@ -2598,7 +2590,7 @@ export class Game {
 
   // ------------------------------------------------------------ discrete 100-floor director
 
-  /** Per-floor difficulty metrics: monotonically harder every single floor from 1 to 100, yet fair & defeatable! */
+  /** Per-floor pressure grows after 100, with enough warning and room to react. */
   floorDifficulty(n: number): {
     speedMul: number;
     windupMul: number;
@@ -2607,14 +2599,14 @@ export class Game {
     interval: number;
     cap: number;
   } {
-    const f = n <= 100 ? n : 100 + (n - 100) * 2;
+    const f = n <= 100 ? n : 100 + (n - 100) * 0.65;
     const a = this.adaptive;
-    const speedMul = (1 + 0.017 * (f - 1)) * a.speedMul;
-    const windupMul = clamp(1 - 0.0065 * (f - 1), 0.5, 1) * a.windupMul;
+    const speedMul = Math.min(2.9, (1 + 0.017 * (f - 1)) * a.speedMul);
+    const windupMul = Math.max(0.56, clamp(1 - 0.0065 * (f - 1), 0.5, 1) * a.windupMul);
     const eliteChance = clamp((f < 11 ? 0 : clamp(0.08 + (f - 11) * 0.008, 0, 0.72)) + a.eliteBonus, 0, 0.86);
     const budget = floorBudget(f, this.density) * a.countMul;
-    const interval = Math.max(0.5, (2.35 - 0.028 * f) / a.paceMul);
-    const cap = Math.max(6, Math.round(Math.min(62, 7 + 0.52 * f) * this.density * a.countMul));
+    const interval = Math.max(0.72, (2.35 - 0.018 * f) / a.paceMul);
+    const cap = Math.max(6, Math.round(Math.min(42, 7 + 0.35 * f) * this.density * a.countMul));
     return { speedMul, windupMul, eliteChance, budget, interval, cap };
   }
 
@@ -2623,7 +2615,7 @@ export class Game {
     let rem = budget;
     let first = n === 1;
 
-    const weights = Array.from({ length: ROSTER_COUNT }, (_, k) => rosterWeight(k, n));
+    const weights = Array.from({ length: ROSTER_COUNT }, (_, k) => adaptive.encounterWeight(k, n, this.liveAnalysis.style));
 
     let safety = 0;
     while (rem > 0 && safety++ < 160) {

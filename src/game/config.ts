@@ -168,13 +168,13 @@ export const ENEMY_INFO: readonly EnemyInfo[] = [
 
 /** Roster health grows with the floor, so late floors demand an upgraded arrow. */
 export function rosterHpScale(floor: number): number {
-  const f = floor <= 100 ? floor : 100 + (floor - 100) * 2;
+  const f = floor <= 100 ? floor : 100 + (floor - 100) * 0.65;
   return 1 + 0.09 * Math.max(0, f - 8);
 }
 
 /** Floor 1 is the baseline; every floor after it starts at 1.5x and keeps growing. */
 export function floorBudget(n: number, density = 1): number {
-  const f = n <= 100 ? n : 100 + (n - 100) * 2;
+  const f = n <= 100 ? n : 100 + (n - 100) * 0.65;
   const base = f <= 1 ? 8 : 12 * (1 + 0.11 * (f - 2));
   return Math.max(6, Math.round(base * density));
 }
@@ -446,17 +446,16 @@ export const LEVEL_BOSSES: BossEntry[] = [
 
 // ---------------------------------------------------------------- boss HP: grows with every floor passed
 
-/** Mini-boss HP: grows with floor; doubles pace after 100. */
+/** Mini-boss HP keeps growing after 100 without a sudden difficulty spike. */
 export function miniBossHp(floor: number): number {
   if (floor <= 100) return Math.round(28 + floor * 3.4);
-  return Math.round(miniBossHp(100) + (floor - 100) * 6.8);
+  return Math.round(miniBossHp(100) + (floor - 100) * 3.4);
 }
 
-/** Level-boss HP: grows with floor; doubles pace after 100. */
+/** Existing bosses keep their patterns; their health rises steadily after 100. */
 export function levelBossHp(floor: number): number {
-  if (floor >= MAX_FLOOR) return 1850;
   if (floor <= 100) return floor >= 100 ? 980 : Math.round(78 + floor * 5.8);
-  return Math.round(980 + (floor - 100) * 9.6);
+  return Math.round(980 + (Math.min(floor, MAX_FLOOR) - 100) * 4.8);
 }
 
 // ---------------------------------------------------------------- power-ups, rewards, storage

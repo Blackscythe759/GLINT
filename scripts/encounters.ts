@@ -281,7 +281,11 @@ try {
     const { w, pl } = setup(ult.id as UltimateId, 'ultimate');
     const e = add(ENEMY.BRUTE, 150, 0, 500);
     e.armor = false;
-    game.castSkill();
+    // Teleport ultimates land randomly; hold the destination near the target for this effect check.
+    const random = Math.random;
+    if (ult.id === 'ult_phase' || ult.id === 'ult_teleport') Math.random = () => 0.5;
+    (game as unknown as { tryActivateSkill: () => void }).tryActivateSkill();
+    Math.random = random;
     frame(340);
     ok(e.hp < 500, `${ult.name} damages enemies`);
     ok(pl.skillCd > 0 && pl.skillMaxCd > 0, `${ult.name} starts its long cooldown`);

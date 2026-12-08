@@ -466,20 +466,20 @@ function drawBullets(ctx: CanvasRenderingContext2D, bullets: Bullet[]): void {
   for (let i = 0; i < bullets.length; i++) {
     const b = bullets[i];
     if (!b.alive) continue;
-    glow(ctx, b.x, b.y, b.r * 3.4, b.color, 0.65);
+    glow(ctx, b.x, b.y, b.r * 3.4, b.color, 0.34);
     const sp = Math.hypot(b.vx, b.vy) || 1;
     const tx = b.x - (b.vx / sp) * (b.r * 2.8);
     const ty = b.y - (b.vy / sp) * (b.r * 2.8);
     ctx.strokeStyle = b.color;
     ctx.lineWidth = b.r * 1.1;
     ctx.lineCap = 'round';
-    ctx.globalAlpha = 0.65;
+    ctx.globalAlpha = 0.48;
     ctx.beginPath();
     ctx.moveTo(b.x, b.y);
     ctx.lineTo(tx, ty);
     ctx.stroke();
     ctx.lineCap = 'butt';
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = 0.7;
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(b.x, b.y, b.r * 0.72, 0, TAU);
@@ -487,6 +487,7 @@ function drawBullets(ctx: CanvasRenderingContext2D, bullets: Bullet[]): void {
     ctx.strokeStyle = b.color;
     ctx.lineWidth = 1.6;
     ctx.stroke();
+    ctx.globalAlpha = 1;
   }
 }
 
@@ -650,17 +651,17 @@ function drawHazards(ctx: CanvasRenderingContext2D, w: World): void {
     if (h.shape === 'line') {
       ctx.lineCap = 'round';
       ctx.lineWidth = h.r * 2;
-      ctx.globalAlpha = hot ? .65 : .1 + progress * .12;
+      ctx.globalAlpha = hot ? .5 : .1 + progress * .12;
       ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(h.x2, h.y2); ctx.stroke();
       ctx.setLineDash(hot ? [] : [10, 8]);
-      ctx.globalAlpha = hot ? 1 : .7;
+      ctx.globalAlpha = hot ? .75 : .6;
       ctx.lineWidth = hot ? 3 : 1;
-      ctx.strokeStyle = hot ? '#ffffff' : h.color;
+      ctx.strokeStyle = h.color;
       ctx.stroke();
     } else {
-      ctx.globalAlpha = hot ? .18 : .04 + .08 * progress;
+      ctx.globalAlpha = hot ? .13 : .04 + .08 * progress;
       ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, TAU); ctx.fill();
-      ctx.globalAlpha = hot ? .9 : .6;
+      ctx.globalAlpha = hot ? .7 : .5;
       ctx.setLineDash(hot ? [] : [7, 5]); ctx.stroke();
       ctx.setLineDash([]);
       ctx.lineWidth = 2.5;
@@ -684,7 +685,7 @@ function drawHazards(ctx: CanvasRenderingContext2D, w: World): void {
 
 function drawRosterEnemy(ctx: CanvasRenderingContext2D, e: Enemy, t: number): void {
   const col = e.color;
-  ctx.globalAlpha = e.phased ? 0.3 : e.type === ENEMY.LANCER && e.state === ST.RECOVER ? 0.55 : 1;
+  ctx.globalAlpha = e.phased ? 0.23 : e.type === ENEMY.LANCER && e.state === ST.RECOVER ? 0.42 : 0.66;
   ctx.save();
   ctx.lineWidth = 2;
   ctx.strokeStyle = col;
@@ -1113,12 +1114,12 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, t: number): void {
   else if (e.flash > 0) s = 1 + e.flash * 0.14;
   if (s <= 0.02) return;
   const glowScale = e.bossKind === 'boss' ? 2.4 : e.bossKind === 'mini' ? 2.5 : 2.7;
-  glow(ctx, e.x, e.y, e.r * glowScale, col, e.bossKind !== 'none' ? 0.5 : 0.36);
+  glow(ctx, e.x, e.y, e.r * glowScale, col, e.bossKind !== 'none' ? 0.34 : 0.19);
   ctx.save();
   ctx.translate(e.x, e.y);
   ctx.scale(s, s);
   ctx.lineJoin = 'round';
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = e.bossKind === 'none' ? 0.66 : 0.82;
 
   if (e.bossKind === 'mini') {
     drawBoss(ctx, e);
@@ -1233,13 +1234,19 @@ function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, t: number): void {
     ctx.restore();
   }
   const blink = p.invuln > 0 && p.dashT <= 0 && Math.floor(t * 16) % 2 === 0;
-  const glowColor = p.visualTier >= 3 ? '#22d3ee' : COL.playerGlow;
-  glow(ctx, p.x, p.y, (p.dashT > 0 ? 54 : 36) + p.visualTier * 4, glowColor, blink ? 0.22 : 0.58);
-  if (!blink) {
+  glow(ctx, p.x, p.y, (p.dashT > 0 ? 62 : 48) + p.visualTier * 4, p.skin, blink ? 0.52 : 0.86);
+  {
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(p.angle);
     if (p.dashT > 0) ctx.scale(1.5, 0.74);
+    ctx.globalAlpha = blink ? 0.75 : 1;
+
+    ctx.beginPath();
+    ctx.arc(0, 0, p.r + 12, 0, TAU);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.62)';
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
 
     // Evolved winglet fins as the player upgrades their Arrow!
     if (p.visualTier >= 1) {
@@ -1256,11 +1263,17 @@ function drawPlayer(ctx: CanvasRenderingContext2D, p: Player, t: number): void {
     }
 
     playerPath(ctx);
+    ctx.shadowColor = p.skin;
+    ctx.shadowBlur = 18;
     ctx.fillStyle = p.skin || COL.player;
     ctx.fill();
-    ctx.lineWidth = 1.7;
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 6;
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = p.visualTier >= 3 ? '#22d3ee' : COL.playerEdge;
+    ctx.strokeStyle = '#050510';
+    ctx.stroke();
+    ctx.lineWidth = 2.7;
+    ctx.strokeStyle = '#ffffff';
     ctx.stroke();
 
     // Inner starlight prism core on Tier 2+ arrows
@@ -1452,13 +1465,13 @@ export function render(g: Game): void {
   drawArcs(ctx, w.arcs);
 
   const p = w.player;
+  drawFx(ctx, fx);
   if (p.alive) {
     drawTrail(ctx, p);
     drawGhosts(ctx, fx);
     drawWisps(ctx, w.wisps, t);
     drawPlayer(ctx, p, t);
   }
-  drawFx(ctx, fx);
 
   // screen-space overlays
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

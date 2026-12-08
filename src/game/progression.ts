@@ -63,6 +63,7 @@ export interface AchievementDef {
 }
 
 export interface ProfileData {
+  walletUpdatedAt: number;
   shards: number;
   totalShardsEarned: number;
   unlockedFloor: number;
@@ -700,6 +701,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = [
 
 export function createDefaultProfile(): ProfileData {
   return {
+    walletUpdatedAt: 0,
     shards: 0,
     totalShardsEarned: 0,
     unlockedFloor: 1,

@@ -638,16 +638,17 @@ console.log('--- Deep Floor 52 defeatability with upgraded Arrow & Arc Lightning
   );
 }
 
-console.log('--- Floor 100 Final Boss & Tower Victory cap');
+console.log('--- Floor 200 Final Boss & Tower Victory cap');
 {
   lastOver = null;
-  game.startGame(100);
+  game.startGame(200);
   expect(game.screen === 'briefing', 'Boss entry waits for player confirmation');
   game.beginBossFight();
   for (let i = 0; i < 120; i++) frame();
   const fb = game.world.enemies.find((e) => e.bossKind === 'boss');
-  expect(!!fb && fb.name === 'OMEGA ECLIPSE', `Floor 100 spawns Final Boss (${fb?.name})`);
+  expect(!!fb && fb.name === 'OMEGA APOCALYPSE', `Floor 200 spawns Final Boss (${fb?.name})`);
   if (fb) {
+    fb.reviveCount = 1;
     fb.phase = 3;
     fb.armor = false;
     fb.hp = 1;
@@ -657,10 +658,10 @@ console.log('--- Floor 100 Final Boss & Tower Victory cap');
     runKeyboard(0.2, 'finalboss');
   }
   settle();
-  expect(game.wave === 100, `floor is capped at 100 (got F${game.wave})`);
+  expect(game.wave === 200, `floor is capped at 200 (got F${game.wave})`);
   expect(
-    game.screen === 'gameover' && !!lastOver && lastOver.victory === true && lastOver.wave === 100,
-    'clearing Floor 100 triggers Tower Victory state',
+    game.screen === 'gameover' && !!lastOver && lastOver.victory === true && lastOver.wave === 200,
+    'clearing Floor 200 triggers Tower Victory state',
   );
 }
 

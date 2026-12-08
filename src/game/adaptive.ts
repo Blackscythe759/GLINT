@@ -1,4 +1,4 @@
-import { MAX_FLOOR, STORAGE_KEYS } from './config';
+import { ENEMY, MAX_FLOOR, ROSTER_UNLOCK_FLOOR, STORAGE_KEYS, rosterWeight } from './config';
 import { clamp } from './math';
 import type { ProfileData } from './progression';
 import type { AttemptTelemetry } from './types';
@@ -160,9 +160,9 @@ export function threatFor(a: PlayAnalysis): number {
   const styleSharpness = Math.max(a.aggression, a.mobility, a.precision, a.skillReliance);
   const confidence = clamp(a.samples / 12, 0, 1);
   return clamp(
-    0.06 + a.power * 0.35 + performance * 0.18 + retryPressure * 0.12 + styleSharpness * 0.06 + confidence * 0.05,
+    0.06 + a.power * 0.3 + performance * 0.18 - retryPressure * 0.18 + styleSharpness * 0.06 + confidence * 0.05,
     0.02,
-    0.95,
+    0.72,
   );
 }
 
@@ -301,10 +301,15 @@ export function liveThreat(a: PlayAnalysis, t: AttemptTelemetry): number {
   );
   const styleSharpness = Math.max(a.aggression, a.mobility, a.precision, a.skillReliance);
   const confidence = clamp((t.time / 24) * 0.5 + (t.dashes / 18) * 0.5, 0, 1);
+  const retryPressure = clamp(
+    Math.log2(1 + (a.fails / Math.max(1, a.samples)) * 3 + (a.retries / Math.max(1, a.clears)) * 0.4) / 3,
+    0,
+    1,
+  );
   return clamp(
-    0.06 + a.power * 0.35 + performance * 0.18 + styleSharpness * 0.06 + confidence * 0.08,
+    0.06 + a.power * 0.3 + performance * 0.18 + styleSharpness * 0.06 + confidence * 0.08 - retryPressure * 0.18 - clamp(t.damageTaken / Math.max(1, t.maxHp), 0, 1) * 0.16,
     0.02,
-    0.95,
+    0.72,
   );
 }
 
@@ -322,7 +327,7 @@ export function mergeAnalysis(local: PlayAnalysis, remote: unknown): PlayAnalysi
  * game gets sharper rather than mathematically unwinnable.
  */
 export function modifiersFor(a: PlayAnalysis): AdaptiveModifiers {
-  const k = clamp(a.threat, 0, 0.95);
+  const k = clamp(a.threat, 0, 0.72);
   const style = a.style;
   let bossHp = 1 + k * 0.95;
   let bossTempo = 1 + k * 0.42;
@@ -360,6 +365,30 @@ export function modifiersFor(a: PlayAnalysis): AdaptiveModifiers {
     hazardWarningMul: clamp(hazardWarning, 0.7, 1),
     hazardDurationMul: clamp(1 + k * 0.14, 1, 1.3),
   };
+}
+
+/** Each floor after a guardian changes the enemy mix; the player's style biases it further. */
+export function encounterWeight(type: number, floor: number, style: PlayStyle): number {
+  const base = rosterWeight(type, floor);
+  if (base <= 0 || floor < 6 || floor % 5 === 0) return base;
+  const step = floor % 5; // 1..4 after the guardian on floor 5/10/15...
+  const newest = ROSTER_UNLOCK_FLOOR[type] === floor - step + 1;
+  const fast: number[] = [ENEMY.WEAVER, ENEMY.BLINKER, ENEMY.LEECH, ENEMY.SWARM, ENEMY.SEEKER, ENEMY.MIMIC];
+  const ranged: number[] = [ENEMY.LANCER, ENEMY.SENTINEL, ENEMY.MORTAR, ENEMY.ANCHOR, ENEMY.DRONE, ENEMY.TESLA];
+  const armored: number[] = [ENEMY.BRUTE, ENEMY.BULWARK, ENEMY.WARDEN, ENEMY.SHIELDER, ENEMY.RAVAGER];
+  const control: number[] = [ENEMY.SNARE, ENEMY.TETHER, ENEMY.PRIEST, ENEMY.ORBITER, ENEMY.PHANTOM];
+  let weight = base;
+  if (newest) weight *= step === 1 ? 2.5 : 1.5;
+  if (step === 2 && fast.includes(type)) weight *= 1.8;
+  if (step === 3 && (ranged.includes(type) || control.includes(type))) weight *= 1.8;
+  if (step === 4 && (armored.includes(type) || type === ENEMY.BOMBER || type === ENEMY.NOVA)) weight *= 1.8;
+  if (step === 3 && type === ENEMY.MITE) weight *= 1.45;
+  if (step === 4 && type === ENEMY.MITE) weight *= 1.7;
+  if (style === 'BREACHER' && (armored.includes(type) || ranged.includes(type))) weight *= 1.25;
+  if (style === 'DRIFTER' && (control.includes(type) || type === ENEMY.SEEKER)) weight *= 1.25;
+  if (style === 'ARCANIST' && (type === ENEMY.LEECH || type === ENEMY.SNARE || type === ENEMY.TETHER)) weight *= 1.25;
+  if (style === 'DUELIST' && (type === ENEMY.BLINKER || type === ENEMY.PHANTOM || type === ENEMY.MIMIC)) weight *= 1.25;
+  return weight;
 }
 
 /** A short, honest label for the account panel. */

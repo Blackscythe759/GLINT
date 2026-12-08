@@ -9,7 +9,7 @@ import { MAX_CLEARS, MAX_FLOOR, SECTORS } from './game/config';
 import { Game } from './game/game';
 import { Hud, type HudElements } from './game/hud';
 import { fmt } from './game/math';
-import { ACHIEVEMENTS, SKINS, countAffordableActions, skinForId, ultimateForSkin, type ProfileData, type SkillId } from './game/progression';
+import { ACHIEVEMENTS, SKINS, countAffordableActions, type ProfileData, type SkillId } from './game/progression';
 import * as store from './game/storage';
 import * as cloud from './game/cloud';
 import type { SaveNameResult } from './game/cloud';
@@ -22,6 +22,19 @@ const DartIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path d="M22 12 5.4 18.6 9 12 5.4 5.4Z" />
   </svg>
+);
+
+const SkinPreview = ({ skin }: { skin: (typeof SKINS)[number] }) => (
+  <div className={`skin-preview skin-preview-${skin.id}`} style={{ '--skin-color': skin.color } as CSSProperties} aria-label={`${skin.name} preview`} role="img">
+    <svg viewBox="0 0 180 100" aria-hidden="true">
+      <circle className="skin-orbit skin-orbit-outer" cx="94" cy="50" r="38" />
+      <circle className="skin-orbit skin-orbit-inner" cx="94" cy="50" r="26" />
+      <path className="skin-trail" d="M20 50h42m-28-14 24 14-24 14" />
+      <path className="skin-arrow-glow" d="M145 50 67 78l18-28-18-28Z" />
+      <path className="skin-arrow" d="M145 50 67 78l18-28-18-28Z" />
+      <path className="skin-core" d="m111 50-23 8 7-8-7-8Z" />
+    </svg>
+  </div>
 );
 
 const SoundIcon = ({ off }: { off: boolean }) => (
@@ -930,8 +943,9 @@ export default function App() {
   );
 
   /** Applies a pulled cloud save to local storage and React state. */
-  const applyCloudSave = useCallback((save: unknown) => {
+  const applyCloudSave = useCallback((save: unknown, ownedBoardFloor = 0) => {
     store.applySave(save as store.CloudSave | null);
+    const recovered = store.restoreFromOwnedBoard(ownedBoardFloor).recovered;
     const s = store.loadSettings();
     const p = store.loadProfile();
     setBestScore(s.bestScore);
@@ -939,6 +953,8 @@ export default function App() {
     setStartFloor(Math.max(1, Math.min(p.unlockedFloor, s.selectedFloor || 1)));
     gameRef.current?.syncProfile(p);
     if (gameRef.current) gameRef.current.best = s.bestScore;
+    if (recovered) setSyncNote(`PROGRESS RESTORED · floor ${ownedBoardFloor} and earned boss skills.`);
+    return recovered;
   }, []);
 
   /** Pushes the current progress to the shared board (owner only). */
@@ -1112,7 +1128,7 @@ export default function App() {
     try {
       const pulled = await cloud.pullMySave();
       if (pulled.status !== 'ok') return;
-      if (pulled.save) applyCloudSave(pulled.save);
+      const recovered = applyCloudSave(pulled.save, pulled.floor);
       if (pulled.name) {
         const clean = store.cleanName(pulled.name);
         playerNameRef.current = clean;
@@ -1124,11 +1140,12 @@ export default function App() {
         }
       }
       setCloudState('online');
-      setSyncNote('GOOGLE ACCOUNT CONNECTED · progress synced.');
+      if (recovered && pulled.name) void pushSaveNow(pulled.name);
+      if (!recovered) setSyncNote('GOOGLE ACCOUNT CONNECTED · progress synced.');
     } catch {
       /* offline; local progress is still safe */
     }
-  }, [applyCloudSave]);
+  }, [applyCloudSave, pushSaveNow]);
 
   useEffect(() => {
     if (!cloud.cloudEnabled) return;
@@ -1228,7 +1245,8 @@ export default function App() {
         const pulled = await cloud.pullSave(playerName);
         if (cancelled) return;
         if (pulled.status === 'ok') {
-          if (pulled.save) applyCloudSave(pulled.save);
+          const recovered = applyCloudSave(pulled.save, pulled.floor);
+          if (recovered) void pushSaveNow(playerName);
           setCloudState('online');
           // Keep the shared board in sync with the best known floor.
           const cloudFloor = typeof pulled.floor === 'number' ? pulled.floor : 0;
@@ -1253,7 +1271,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [playerName, applyCloudSave]);
+  }, [playerName, applyCloudSave, pushSaveNow]);
 
   useEffect(() => {
     if (!showScores || !cloud.cloudEnabled) return;
@@ -1312,7 +1330,7 @@ export default function App() {
           try {
             const pulled = await cloud.pullSave(clean);
             if (pulled.status === 'ok') {
-              applyCloudSave(pulled.save);
+              applyCloudSave(pulled.save, pulled.floor);
               if (typeof pulled.floor === 'number') cloudFloor = pulled.floor;
             }
           } catch {
@@ -1559,6 +1577,14 @@ export default function App() {
         return;
       }
 
+      if (shopOpen) {
+        if (code === 'Escape') {
+          e.preventDefault();
+          setShopOpen(false);
+        }
+        return;
+      }
+
       if (armoryModal.open) {
         if (code === 'Escape') {
           e.preventDefault();
@@ -1615,7 +1641,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [screen, guide.open, armoryModal.open, closeGuide, play, advanceNextFloor, toggleMute, toggleFullscreen]);
+  }, [screen, guide.open, shopOpen, armoryModal.open, closeGuide, play, advanceNextFloor, toggleMute, toggleFullscreen]);
 
   const generateLinkCodeHandler = useCallback(async () => {
     if (!playerName) return;
@@ -1658,7 +1684,7 @@ export default function App() {
       playerNameRef.current = clean;
       setPlayerName(clean);
       store.saveSettings({ ...store.loadSettings(), name: clean, named: true });
-      applyCloudSave(res.save);
+      applyCloudSave(res.save, res.floor);
       const targetFloor = Math.max(
         typeof res.floor === 'number' ? res.floor : 0,
         store.loadSettings().bestFloor || 0,
@@ -2040,14 +2066,15 @@ export default function App() {
 
       {shopOpen && (
         <div className="modal-backdrop" style={{ zIndex: 10 }} onClick={() => setShopOpen(false)}>
-          <div className="modal shop-modal" style={{ zIndex: 11 }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal shop-modal" style={{ zIndex: 11 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Shop">
             <h2>SHOP</h2>
-            <p className="shop-note">High-cost cosmetics and skill tomes. Cores: {profile.shopCurrency}</p>
+            <p className="shop-note">Defeat bosses to earn cores and unlock skins. Cores: {profile.shopCurrency}</p>
             <div className="shop-grid">
-              {SKINS.filter((skin) => skin.unlockBosses <= (profile.stats?.bossKills ?? 0) || profile.ownedSkins.includes(skin.id)).map((skin) => (
+              {SKINS.map((skin) => (
                 <div key={skin.id} className="shop-item">
+                  <SkinPreview skin={skin} />
                   <b>{skin.name}</b>
-                  <span>{skin.cost} ✦ · {skinForId(skin.id).ultimateId.replace('ult_', '').toUpperCase()} ULTIMATE</span>
+                  <span>{skin.cost} CORES · {skin.ultimateId.replace('ult_', '').toUpperCase()} ULTIMATE</span>
                   {!profile.ownedSkins.includes(skin.id) && skin.unlockBosses > 0 && (
                     <small>Unlocks after {skin.unlockBosses} boss clears</small>
                   )}
@@ -2058,23 +2085,10 @@ export default function App() {
                       (profile.shopCurrency < skin.cost || (skin.unlockBosses > (profile.stats?.bossKills ?? 0)))
                     }
                     onClick={() => {
-                      if (profile.ownedSkins.includes(skin.id)) {
-                        const ult = ultimateForSkin(skin.id);
-                        const next = { ...profile, skin: skin.id, equippedUltimate: ult };
-                        if (profile.ultimates[ult] <= 0) next.ultimates = { ...profile.ultimates, [ult]: 1 };
-                        setProfile(next); store.saveProfile(next);
-                      } else if (profile.shopCurrency >= skin.cost && skin.unlockBosses <= (profile.stats?.bossKills ?? 0)) {
-                        const ult = ultimateForSkin(skin.id);
-                        const next = {
-                          ...profile,
-                          shopCurrency: profile.shopCurrency - skin.cost,
-                          ownedSkins: [...profile.ownedSkins, skin.id],
-                          skin: skin.id,
-                          equippedUltimate: ult,
-                          ultimates: { ...profile.ultimates, [ult]: Math.max(1, profile.ultimates[ult] ?? 0) },
-                        };
-                        setProfile(next); store.saveProfile(next);
-                      }
+                      const result = profile.ownedSkins.includes(skin.id)
+                        ? store.equipSkin(skin.id)
+                        : store.buySkin(skin.id);
+                      if (result.ok) handleProfileChange(result.profile);
                     }}
                   >
                     {profile.ownedSkins.includes(skin.id) ? (profile.skin === skin.id ? 'EQUIPPED' : 'EQUIP') : 'BUY'}
@@ -2089,15 +2103,13 @@ export default function App() {
               ].map((item) => (
                 <div key={item.id} className="shop-item">
                   <b>{item.name}</b>
-                  <span>{item.cost} ✦</span>
+                  <span>{item.cost} CORES</span>
                   <button
                     className="btn small"
                     disabled={profile.shopCurrency < item.cost || profile.skills[item.id as SkillId] > 0}
                     onClick={() => {
-                      if (profile.shopCurrency >= item.cost && !(profile.skills[item.id as SkillId] > 0)) {
-                        const next = { ...profile, shopCurrency: profile.shopCurrency - item.cost, skills: { ...profile.skills, [item.id]: 1 } };
-                        setProfile(next); store.saveProfile(next);
-                      }
+                      const result = store.buySkillTome(item.id as SkillId);
+                      if (result.ok) handleProfileChange(result.profile);
                     }}
                   >
                     {profile.skills[item.id as SkillId] > 0 ? 'OWNED' : 'BUY'}
@@ -2211,7 +2223,7 @@ export default function App() {
               playerNameRef.current = clean;
               setPlayerName(clean);
               store.saveSettings({ ...store.loadSettings(), name: clean, named: true });
-              applyCloudSave(res.save);
+              applyCloudSave(res.save, res.floor);
               void pushSaveNow(clean);
               void refreshBoard();
               setCloudState('online');

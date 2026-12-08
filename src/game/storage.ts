@@ -209,6 +209,32 @@ export function recordBestFloor(floor: number): number {
   return next;
 }
 
+/** Recover a damaged local save from this account's owner-verified board row. */
+export function restoreFromOwnedBoard(floor: number): { recovered: boolean; profile: ProfileData } {
+  const cleared = Number.isFinite(floor) ? Math.max(0, Math.min(MAX_FLOOR, Math.floor(floor))) : 0;
+  const p = loadProfile();
+  if (cleared < 1) return { recovered: false, profile: p };
+  const missingFloor = p.unlockedFloor <= cleared;
+  const missingBossSkills = SKILLS.some((skill) => skill.unlockFloor > 0 && skill.unlockFloor <= cleared && p.skills[skill.id as SkillId] <= 0);
+  if (!missingFloor && !missingBossSkills) return { recovered: false, profile: p };
+
+  p.clearedFloors = Array.from(new Set([...p.clearedFloors, ...Array.from({ length: cleared }, (_, i) => i + 1)])).sort((a, b) => a - b);
+  p.unlockedFloor = Math.max(p.unlockedFloor, Math.min(MAX_FLOOR, cleared + 1));
+  grantBossSkills(p);
+  if (p.equippedSkills.length === 0) {
+    p.equippedSkills = SKILLS.filter((skill) => skill.unlockFloor > 0 && skill.unlockFloor <= cleared && p.skills[skill.id as SkillId] > 0)
+      .slice(0, MAX_SKILL_SLOTS)
+      .map((skill) => skill.id as SkillId);
+  }
+  saveProfile(p);
+  recordBestFloor(cleared);
+  if (missingFloor) {
+    const s = loadSettings();
+    saveSettings({ ...s, selectedFloor: cleared });
+  }
+  return { recovered: true, profile: p };
+}
+
 // ---------------------------------------------------------------- profile (arrow, skills, ultimates, shards, achievements)
 
 function levelOf(v: unknown, max = 5): number {
@@ -303,6 +329,7 @@ export function loadProfile(): ProfileData {
     const st = (p.stats ?? {}) as Record<string, unknown>;
 
     const profile: ProfileData = {
+      walletUpdatedAt: typeof p.walletUpdatedAt === 'number' && Number.isFinite(p.walletUpdatedAt) ? p.walletUpdatedAt : 0,
       shards: (typeof p.shards === 'number' && p.shards >= 0 ? Math.floor(p.shards) : 0) + refund,
       totalShardsEarned:
         typeof p.totalShardsEarned === 'number' && p.totalShardsEarned >= 0
@@ -339,7 +366,52 @@ export function loadProfile(): ProfileData {
 }
 
 export function saveProfile(p: ProfileData): void {
+  p.walletUpdatedAt = Date.now();
   write(STORAGE_KEYS.profile, JSON.stringify(p));
+}
+
+/** Shop purchases are made against the latest saved wallet, then saved atomically. */
+export function buySkin(id: string): { ok: boolean; profile: ProfileData } {
+  const p = loadProfile();
+  const skin = SKINS.find((s) => s.id === id);
+  if (!skin || p.ownedSkins.includes(id) || p.stats.bossKills < skin.unlockBosses || p.shopCurrency < skin.cost) {
+    return { ok: false, profile: p };
+  }
+  p.shopCurrency -= skin.cost;
+  p.ownedSkins.push(id);
+  p.skin = id;
+  p.ultimates[skin.ultimateId] = Math.max(1, p.ultimates[skin.ultimateId]);
+  p.equippedUltimate = skin.ultimateId;
+  saveProfile(p);
+  return { ok: true, profile: p };
+}
+
+export function equipSkin(id: string): { ok: boolean; profile: ProfileData } {
+  const p = loadProfile();
+  if (!p.ownedSkins.includes(id) || !SKINS.some((s) => s.id === id)) return { ok: false, profile: p };
+  p.skin = id;
+  p.equippedUltimate = ultimateForSkin(id);
+  saveProfile(p);
+  return { ok: true, profile: p };
+}
+
+const TOME_COSTS: Partial<Record<SkillId, number>> = {
+  rift_step: 10,
+  quantum_guard: 12,
+  iron_will: 14,
+  abyss_heart: 20,
+};
+
+export function buySkillTome(id: SkillId): { ok: boolean; profile: ProfileData } {
+  const p = loadProfile();
+  const cost = TOME_COSTS[id];
+  if (cost === undefined || p.skills[id] > 0 || p.shopCurrency < cost) {
+    return { ok: false, profile: p };
+  }
+  p.shopCurrency -= cost;
+  p.skills[id] = 1;
+  saveProfile(p);
+  return { ok: true, profile: p };
 }
 
 export function upgradeArrowStat(id: ArrowStatId): {
@@ -486,15 +558,7 @@ export function commitFloorOutcome(opts: {
   // Every level boss defeat grants its own skill or ultimate, free at Level 1.
   const newSkills = grantBossSkills(p);
 
-  // Skins are awarded as the player clears bosses; each skin carries its own ultimate.
-  const bossClears = p.stats.bossKills;
-  for (const skin of SKINS) {
-    if (skin.unlockBosses <= bossClears && !p.ownedSkins.includes(skin.id)) {
-      p.ownedSkins.push(skin.id);
-      if (p.ultimates[skin.ultimateId] <= 0) p.ultimates[skin.ultimateId] = 1;
-    }
-  }
-  // Keep the equipped ultimate in sync with the equipped skin.
+  // Boss clears unlock skins for purchase in the shop; ownership is recorded there.
   if (!p.equippedUltimate) p.equippedUltimate = ultimateForSkin(p.skin);
 
   const { newlyUnlocked, rewardShards } = evaluateAchievements(p, {
@@ -524,6 +588,7 @@ export function commitFloorOutcome(opts: {
 // ---------------------------------------------------------------- cloud save (Tier 1 cross-device progress sync)
 
 export interface CloudSave {
+  walletUpdatedAt?: number;
   bestScore: number;
   bestFloor: number;
   selectedFloor: number;
@@ -536,6 +601,7 @@ export interface CloudSave {
   ultimates: Record<string, number>;
   equippedSkills: string[];
   equippedUltimate: string | null;
+  skin?: string;
   ownedSkins?: string[];
   shopCurrency?: number;
   achievements: string[];
@@ -563,6 +629,7 @@ export function snapshotSave(): CloudSave {
   const s = loadSettings();
   const p = loadProfile();
   return {
+    walletUpdatedAt: p.walletUpdatedAt,
     bestScore: s.bestScore,
     bestFloor: s.bestFloor,
     selectedFloor: s.selectedFloor,
@@ -575,6 +642,7 @@ export function snapshotSave(): CloudSave {
     ultimates: { ...p.ultimates },
     equippedSkills: [...p.equippedSkills],
     equippedUltimate: p.equippedUltimate,
+    skin: p.skin,
     ownedSkins: [...p.ownedSkins],
     shopCurrency: p.shopCurrency,
     achievements: [...p.achievements],
@@ -602,9 +670,10 @@ export function applySave(save: CloudSave | null | undefined): void {
   saveSettings(nextSettings);
 
   const p = loadProfile();
+  const remoteWalletNewer = typeof save.walletUpdatedAt === 'number' && Number.isFinite(save.walletUpdatedAt) && save.walletUpdatedAt > p.walletUpdatedAt;
   const merged: ProfileData = {
     ...p,
-    shards: Math.max(p.shards, typeof save.shards === 'number' ? save.shards : 0),
+    shards: remoteWalletNewer ? Math.max(0, save.shards || 0) : p.walletUpdatedAt > 0 ? p.shards : Math.max(p.shards, typeof save.shards === 'number' ? save.shards : 0),
     totalShardsEarned: Math.max(
       p.totalShardsEarned,
       typeof save.totalShardsEarned === 'number' ? save.totalShardsEarned : 0,
@@ -624,9 +693,12 @@ export function applySave(save: CloudSave | null | undefined): void {
       typeof save.equippedUltimate === 'string' || save.equippedUltimate === null
         ? (save.equippedUltimate as ProfileData['equippedUltimate'])
         : p.equippedUltimate,
-    skin: p.skin,
+    skin: typeof save.skin === 'string' && SKINS.some((skin) => skin.id === save.skin) &&
+      (p.ownedSkins.includes(save.skin) || (Array.isArray(save.ownedSkins) && save.ownedSkins.includes(save.skin)))
+      ? save.skin
+      : p.skin,
     ownedSkins: Array.from(new Set([...p.ownedSkins, ...(Array.isArray(save.ownedSkins) ? save.ownedSkins.filter((s): s is string => typeof s === 'string') : [])])),
-    shopCurrency: Math.max(p.shopCurrency, typeof save.shopCurrency === 'number' ? save.shopCurrency : 0),
+    shopCurrency: remoteWalletNewer ? Math.max(0, save.shopCurrency || 0) : p.walletUpdatedAt > 0 ? p.shopCurrency : Math.max(p.shopCurrency, typeof save.shopCurrency === 'number' ? save.shopCurrency : 0),
     achievements: Array.from(new Set([...p.achievements, ...(Array.isArray(save.achievements) ? save.achievements.filter((a) => typeof a === 'string') : [])])),
     stats: save.stats && typeof save.stats === 'object' ? {
       totalKills: Math.max(p.stats.totalKills, save.stats.totalKills ?? 0),
@@ -641,12 +713,7 @@ export function applySave(save: CloudSave | null | undefined): void {
   const maxCleared = merged.clearedFloors.length ? Math.max(...merged.clearedFloors) : 0;
   merged.unlockedFloor = Math.max(merged.unlockedFloor, Math.min(MAX_FLOOR, maxCleared + 1));
   // Ensure skins and their ultimates are granted from merged boss progress.
-  const bossClears = merged.stats.bossKills;
-  for (const skin of SKINS) {
-    if (skin.unlockBosses <= bossClears && !merged.ownedSkins.includes(skin.id)) {
-      merged.ownedSkins.push(skin.id);
-    }
-  }
+  // Preserve purchases from either save. Boss milestones only make skins available.
   for (const skinId of merged.ownedSkins) {
     const ult = ultimateForSkin(skinId);
     if (merged.ultimates[ult] <= 0) merged.ultimates[ult] = 1;

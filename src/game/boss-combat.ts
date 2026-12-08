@@ -36,7 +36,7 @@ function mark(c: BossCombat, e: Enemy, shape: BossHazard['shape'], x: number, y:
 }
 
 function ring(c: BossCombat, e: Enemy, count: number, angle: number, speed = 265, gap = false, inward = false, turn = 0): void {
-  count = Math.round(count * (1 + c.floor / 90 + (e.overloaded ? 0.8 : 0)));
+  count = Math.round(count * (1 + Math.min(c.floor, 100) / 90 + Math.max(0, c.floor - 100) / 350 + (e.overloaded ? 0.8 : 0)));
   const radius = inward ? Math.min(c.world.w, c.world.h) * .55 : e.r + 10;
   for (let i = 0; i < count; i++) {
     if (gap && i < 3) continue;
@@ -47,7 +47,7 @@ function ring(c: BossCombat, e: Enemy, count: number, angle: number, speed = 265
 }
 
 function fan(c: BossCombat, e: Enemy, x: number, y: number, aim: number, count: number, spread: number, speed = 300, turn = 0): void {
-  count = Math.round(count * (1 + c.floor / 90 + (e.overloaded ? 0.8 : 0)));
+  count = Math.round(count * (1 + Math.min(c.floor, 100) / 90 + Math.max(0, c.floor - 100) / 350 + (e.overloaded ? 0.8 : 0)));
   for (let i = 0; i < count; i++) {
     const a = aim + (i - (count - 1) / 2) * spread;
     c.shot(x, y, a, speed, e.color, 6, { turn });

@@ -552,7 +552,7 @@ export function commitFloorOutcome(opts: {
 
   // Shop currency (cores): earned from boss defeats, including retries.
   if (opts.cleared && (opts.wasBoss || opts.wasMiniBoss)) {
-    p.shopCurrency += opts.wasBoss ? 5 : 2;
+    p.shopCurrency += opts.wasBoss ? 3 : 2;
   }
 
   // Every level boss defeat grants its own skill or ultimate, free at Level 1.

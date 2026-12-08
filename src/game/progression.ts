@@ -467,14 +467,14 @@ export interface SkinDef {
 export const SKINS: readonly SkinDef[] = [
   { id: 'default', name: 'DEFAULT SKIN', cost: 0, ultimateId: 'ult_starfall', unlockBosses: 0, color: '#fde68a' },
   { id: 'abyss', name: 'ABYSS SKIN', cost: 8, ultimateId: 'ult_rift', unlockBosses: 4, color: '#60a5fa' },
-  { id: 'singularity', name: 'SINGULARITY SKIN', cost: 10, ultimateId: 'ult_singularity', unlockBosses: 8, color: '#4ff5c3' },
-  { id: 'cathedral', name: 'CATHEDRAL SKIN', cost: 14, ultimateId: 'ult_cathedral', unlockBosses: 12, color: '#ff8ab5' },
-  { id: 'solar', name: 'SOLAR SKIN', cost: 12, ultimateId: 'ult_chronos', unlockBosses: 16, color: '#c084fc' },
-  { id: 'judgement', name: 'JUDGEMENT SKIN', cost: 16, ultimateId: 'ult_judgement', unlockBosses: 20, color: '#fff0b8' },
-  { id: 'void', name: 'VOID SKIN', cost: 18, ultimateId: 'ult_apocalypse', unlockBosses: 24, color: '#f87171' },
-  { id: 'omega', name: 'OMEGA SKIN', cost: 25, ultimateId: 'ult_omega', unlockBosses: 28, color: '#ffe49e' },
-  { id: 'phase', name: 'PHASE SKIN', cost: 20, ultimateId: 'ult_phase', unlockBosses: 32, color: '#60a5fa' },
-  { id: 'teleport', name: 'TELEPORT SKIN', cost: 30, ultimateId: 'ult_teleport', unlockBosses: 36, color: '#a78bfa' },
+  { id: 'singularity', name: 'SINGULARITY SKIN', cost: 16, ultimateId: 'ult_singularity', unlockBosses: 8, color: '#4ff5c3' },
+  { id: 'cathedral', name: 'CATHEDRAL SKIN', cost: 24, ultimateId: 'ult_cathedral', unlockBosses: 12, color: '#ff8ab5' },
+  { id: 'solar', name: 'SOLAR SKIN', cost: 32, ultimateId: 'ult_chronos', unlockBosses: 16, color: '#c084fc' },
+  { id: 'judgement', name: 'JUDGEMENT SKIN', cost: 40, ultimateId: 'ult_judgement', unlockBosses: 20, color: '#fff0b8' },
+  { id: 'void', name: 'VOID SKIN', cost: 48, ultimateId: 'ult_apocalypse', unlockBosses: 24, color: '#f87171' },
+  { id: 'omega', name: 'OMEGA SKIN', cost: 56, ultimateId: 'ult_omega', unlockBosses: 28, color: '#ffe49e' },
+  { id: 'phase', name: 'PHASE SKIN', cost: 64, ultimateId: 'ult_phase', unlockBosses: 32, color: '#60a5fa' },
+  { id: 'teleport', name: 'TELEPORT SKIN', cost: 72, ultimateId: 'ult_teleport', unlockBosses: 36, color: '#a78bfa' },
 ];
 
 export function skinForId(id: string): SkinDef {

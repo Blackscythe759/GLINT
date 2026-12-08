@@ -246,6 +246,68 @@ export function recordAttempt(prev: PlayAnalysis, t: AttemptTelemetry, profile: 
 }
 
 /** Combines a local and a cloud profile without throwing away the deeper history. */
+/**
+ * A live, in-run view of the same player. It never changes attempt counts; it only
+ * lets the current floor answer what is happening right now, including floor 1.
+ */
+export function liveAnalysis(prev: PlayAnalysis, t: AttemptTelemetry, profile: ProfileData): PlayAnalysis {
+  const base = sanitize(prev);
+  const minutes = Math.max(0.25, t.time / 60);
+  const dashRate = t.dashes / minutes;
+  const slashRate = t.slashHits / minutes;
+  const distanceRate = t.distance / minutes;
+  const damagePerMin = t.damageTaken / minutes;
+  const totalDamage = Math.max(0, t.skillDamage) + Math.max(0, t.dashDamage);
+
+  const aggressionRaw = clamp((dashRate / 32) * 0.62 + (slashRate / 42) * 0.38, 0, 1);
+  const mobilityRaw = clamp((distanceRate / 520) * 0.7 + (dashRate / 48) * 0.3, 0, 1);
+  const evasionRaw = clamp(1 - damagePerMin / 5.5, 0, 1);
+  const skillRaw = totalDamage > 0 ? clamp(t.skillDamage / totalDamage, 0, 1) : 0;
+  const precisionRaw = clamp(
+    clamp(t.slicedBullets / minutes / 22, 0, 1) * 0.65 + clamp((t.maxMult - 1) / 9, 0, 1) * 0.35,
+    0,
+    1,
+  );
+
+  const alpha = 0.4;
+  const next: PlayAnalysis = {
+    ...base,
+    updatedAt: Date.now(),
+    power: Math.max(base.power, profilePower(profile)),
+    aggression: ema(base.aggression, aggressionRaw, alpha),
+    evasion: ema(base.evasion, evasionRaw, alpha),
+    skillReliance: ema(base.skillReliance, skillRaw, alpha),
+    mobility: ema(base.mobility, mobilityRaw, alpha),
+    precision: ema(base.precision, precisionRaw, alpha),
+    persistence: base.persistence,
+    avgDamage: ema(base.avgDamage, Math.max(0, t.damageTaken), alpha),
+    avgTime: ema(base.avgTime, Math.max(0, t.time), alpha),
+    bossPressure:
+      t.bossFight && t.bossMaxHp > 0
+        ? ema(base.bossPressure, clamp(t.bossDamage / t.bossMaxHp, 0, 1), alpha)
+        : base.bossPressure,
+    highestFloor: Math.max(base.highestFloor, t.floor),
+  };
+  next.style = classify(next);
+  next.threat = liveThreat(next, t);
+  return next;
+}
+
+export function liveThreat(a: PlayAnalysis, t: AttemptTelemetry): number {
+  const performance = clamp(
+    a.clearRate * 0.58 + (1 - clamp(a.avgDamage / 7, 0, 1)) * 0.2 + a.bossPressure * 0.22,
+    0,
+    1,
+  );
+  const styleSharpness = Math.max(a.aggression, a.mobility, a.precision, a.skillReliance);
+  const confidence = clamp((t.time / 24) * 0.5 + (t.dashes / 18) * 0.5, 0, 1);
+  return clamp(
+    0.06 + a.power * 0.35 + performance * 0.18 + styleSharpness * 0.06 + confidence * 0.08,
+    0.02,
+    0.95,
+  );
+}
+
 export function mergeAnalysis(local: PlayAnalysis, remote: unknown): PlayAnalysis {
   const r = sanitize(remote);
   if (r.samples === 0) return local;

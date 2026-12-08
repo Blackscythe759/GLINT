@@ -345,7 +345,9 @@ export class Game {
   private profile: ProfileData = createDefaultProfile();
   private stats: ComputedPlayerStats = computePlayerStats(this.profile);
   private analysis: adaptive.PlayAnalysis = adaptive.loadAnalysis();
+  private liveAnalysis: adaptive.PlayAnalysis = adaptive.loadAnalysis();
   private adaptive = adaptive.modifiersFor(this.analysis);
+  private liveAdaptTimer = 2;
   /** per-attempt telemetry, folded into the play analysis when the floor ends */
   private tDashes = 0;
   private tDistance = 0;
@@ -428,7 +430,22 @@ export class Game {
   /** Applies the latest learned play profile to every subsequent floor. */
   syncAnalysis(a?: adaptive.PlayAnalysis): void {
     this.analysis = adaptive.withPower(a ?? adaptive.loadAnalysis(), this.profile);
+    this.liveAnalysis = this.analysis;
     this.adaptive = adaptive.modifiersFor(this.analysis);
+  }
+
+  /** Lets the current floor, including floor 1, answer live behavior instead of waiting for the next attempt. */
+  private updateLiveAdaptation(dt: number): void {
+    if (dt <= 0) return;
+    this.liveAdaptTimer -= dt;
+    if (this.liveAdaptTimer > 0) return;
+    this.liveAdaptTimer = 1.5;
+    const telemetry = this.attemptTelemetry(false);
+    this.liveAnalysis = adaptive.liveAnalysis(this.analysis, telemetry, this.profile);
+    this.adaptive = adaptive.modifiersFor(this.liveAnalysis);
+    const diff = this.floorDifficulty(this.wave);
+    this.speedMul = diff.speedMul;
+    this.windupMul = diff.windupMul;
   }
 
   // ------------------------------------------------------------ lifecycle
@@ -592,6 +609,8 @@ export class Game {
     this.tSkillDamage = 0;
     this.tDashDamage = 0;
     this.tBossMaxHp = 0;
+    this.liveAnalysis = this.analysis;
+    this.liveAdaptTimer = 2;
     this.wave = targetFloor - 1;
     this.waveState = 2;
     this.waveT = 0.35;
@@ -792,6 +811,7 @@ export class Game {
   }
 
   private step(dt: number, realDt: number): void {
+    if (this.screen === 'playing' && !this.world.demo && !this.floorClearing) this.updateLiveAdaptation(dt);
     if (dt <= 0 && !this.floorClearing) return;
     this.syncBossMusic();
     const w = this.world;

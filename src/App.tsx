@@ -453,11 +453,9 @@ function TitleScreen({
             PLAY FLOOR {startFloor}
           </button>
 
-          {profile.unlockedFloor >= 101 && (
-            <button className="btn" onClick={onOpenShop}>
-              SHOP (FLOOR 101+)
-            </button>
-          )}
+          <button className="btn" onClick={onOpenShop}>
+            SHOP
+          </button>
 
           <div className="floor-picker" role="group" aria-label="Select floor">
             {maxUnlocked >= 6 && (
@@ -2043,7 +2041,7 @@ export default function App() {
       {shopOpen && (
         <div className="modal-backdrop" onClick={() => setShopOpen(false)}>
           <div className="modal shop-modal" onClick={(e) => e.stopPropagation()}>
-            <h2>SHOP (FLOOR 101+)</h2>
+            <h2>SHOP</h2>
             <p className="shop-note">High-cost cosmetics and skill tomes. Cores: {profile.shopCurrency}</p>
             <div className="shop-grid">
               {SKINS.filter((skin) => skin.unlockBosses <= (profile.stats?.bossKills ?? 0) || profile.ownedSkins.includes(skin.id)).map((skin) => (

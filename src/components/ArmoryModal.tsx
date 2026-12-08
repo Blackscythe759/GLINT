@@ -267,9 +267,8 @@ export function ArmoryModal({
                 </div>
               </div>
               <p className="legacy-section-intro">
-                Every guardian you defeat reveals its own skill or ultimate. Skills unlock on Floors 10, 20, 30, 40,
-                50, 60, 70, 80, 90 and 100; ultimates unlock on Floors 25, 50, 75 and 100. Equip up to three skills and
-                one ultimate, and swap the ultimate whenever you like.
+                Every guardian you defeat reveals a skill. Ultimates belong to skins: buy or earn a skin in the shop to
+                unlock its ultimate, then equip that skin. Equip up to three skills and one ultimate.
               </p>
 
               <h3 className="skill-sec-title">SKILLS / {ownedSkills} OF {SKILLS.length} REVEALED</h3>

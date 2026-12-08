@@ -277,7 +277,7 @@ export const SKILLS: readonly SkillDef[] = [
     tag: 'SLASH-TRIGGERED SLOW',
     color: '#4ff5c3',
     maxLevel: 5,
-    unlockFloor: 50,
+    unlockFloor: 0,
     costs: [0, 270, 430, 640, 895],
     summary: 'A successful dash slash slows all enemies and hostile shots. Recharges independently of your ultimate.',
     describeLevel: (lv) => `${(1.2 + lv * 0.2).toFixed(1)}s slow · ${12 - lv}s recharge`,
@@ -337,7 +337,7 @@ export const SKILLS: readonly SkillDef[] = [
     tag: 'MULTIPLIER FLOOR',
     color: '#ffd86b',
     maxLevel: 5,
-    unlockFloor: 100,
+    unlockFloor: 0,
     costs: [0, 575, 865, 1185, 1535],
     summary: 'Your score multiplier no longer decays below a floor. Taking a hit still resets it.',
     describeLevel: (lv) => `Multiplier never decays below ×${Math.min(5, 1 + lv)}`,
@@ -364,7 +364,7 @@ export const ULTIMATES: readonly SkillDef[] = [
     tag: 'METEOR BARRAGE',
     color: '#ffd86b',
     maxLevel: 5,
-    unlockFloor: 25,
+    unlockFloor: 0,
     costs: [0, 350, 545, 770, 1040],
     summary: 'Fourteen meteors fall on your enemies one after another, each blast vaporising nearby plasma.',
     cooldown: (lv) => 40 - lv * 3,
@@ -377,7 +377,7 @@ export const ULTIMATES: readonly SkillDef[] = [
     tag: 'TIME FREEZE',
     color: '#4ff5c3',
     maxLevel: 5,
-    unlockFloor: 50,
+    unlockFloor: 0,
     costs: [0, 415, 640, 895, 1200],
     summary: 'Stops the swarm and every bolt in place, refills your dashes, then shatters everything.',
     cooldown: (lv) => 45 - lv * 3,
@@ -390,7 +390,7 @@ export const ULTIMATES: readonly SkillDef[] = [
     tag: 'SCREEN-WIDE NOVA',
     color: '#ff8ab5',
     maxLevel: 5,
-    unlockFloor: 75,
+    unlockFloor: 0,
     costs: [0, 480, 735, 1025, 1360],
     summary: 'A screen-wide supernova that erases every bolt, crushes every foe, and grants a Shield and Frenzy.',
     cooldown: (lv) => 50 - lv * 3,
@@ -403,16 +403,16 @@ export const ULTIMATES: readonly SkillDef[] = [
     tag: 'FINAL VERDICT',
     color: '#fff0b8',
     maxLevel: 5,
-    unlockFloor: 100,
+    unlockFloor: 0,
     costs: [0, 545, 830, 1150, 1520],
     summary: 'Five waves of judgement sweep the arena, then a final verdict strikes every enemy at once.',
     cooldown: (lv) => 55 - lv * 3,
     describeLevel: (lv) => `5 waves (${5 + lv} dmg) · ${20 + lv * 4} final dmg · ${55 - lv * 3}s cooldown`,
   },
-  { id: 'ult_rift', name: 'RIFT COLLAPSE', slot: 'ultimate', tag: 'SPACE TEAR', color: '#60a5fa', maxLevel: 5, unlockFloor: 125, costs: [0, 600, 900, 1250, 1650], summary: 'Tears space, damaging all enemies in a line.', cooldown: (lv) => 58 - lv * 3, describeLevel: (lv) => `Line tear · ${14 + lv * 3} dmg · ${58 - lv * 3}s cooldown` },
-  { id: 'ult_chronos', name: 'CHRONOS VERDICT', slot: 'ultimate', tag: 'TIME STOP', color: '#c084fc', maxLevel: 5, unlockFloor: 150, costs: [0, 660, 980, 1350, 1800], summary: 'Stops time and shatters all.', cooldown: (lv) => 62 - lv * 3, describeLevel: (lv) => `${(4 + lv * 0.4).toFixed(1)}s freeze · ${8 + lv * 2} shatter dmg · ${62 - lv * 3}s cooldown` },
-  { id: 'ult_apocalypse', name: 'APOCALYPSE NOVA', slot: 'ultimate', tag: 'SCREEN WIPE', color: '#f87171', maxLevel: 5, unlockFloor: 175, costs: [0, 720, 1080, 1480, 1950], summary: 'A screen-wide nova that erases everything.', cooldown: (lv) => 66 - lv * 3, describeLevel: (lv) => `${16 + lv * 4} dmg to all · Shield · ${66 - lv * 3}s cooldown` },
-  { id: 'ult_omega', name: 'OMEGA FINALITY', slot: 'ultimate', tag: 'FINAL VERDICT', color: '#ffe49e', maxLevel: 5, unlockFloor: 200, costs: [0, 780, 1180, 1600, 2100], summary: 'The final verdict. Five waves then a devastating strike.', cooldown: (lv) => 70 - lv * 3, describeLevel: (lv) => `5 waves (${6 + lv} dmg) · ${24 + lv * 5} final dmg · ${70 - lv * 3}s cooldown` },
+  { id: 'ult_rift', name: 'RIFT COLLAPSE', slot: 'ultimate', tag: 'SPACE TEAR', color: '#60a5fa', maxLevel: 5, unlockFloor: 0, costs: [0, 600, 900, 1250, 1650], summary: 'Tears space, damaging all enemies in a line.', cooldown: (lv) => 58 - lv * 3, describeLevel: (lv) => `Line tear · ${14 + lv * 3} dmg · ${58 - lv * 3}s cooldown` },
+  { id: 'ult_chronos', name: 'CHRONOS VERDICT', slot: 'ultimate', tag: 'TIME STOP', color: '#c084fc', maxLevel: 5, unlockFloor: 0, costs: [0, 660, 980, 1350, 1800], summary: 'Stops time and shatters all.', cooldown: (lv) => 62 - lv * 3, describeLevel: (lv) => `${(4 + lv * 0.4).toFixed(1)}s freeze · ${8 + lv * 2} shatter dmg · ${62 - lv * 3}s cooldown` },
+  { id: 'ult_apocalypse', name: 'APOCALYPSE NOVA', slot: 'ultimate', tag: 'SCREEN WIPE', color: '#f87171', maxLevel: 5, unlockFloor: 0, costs: [0, 720, 1080, 1480, 1950], summary: 'A screen-wide nova that erases everything.', cooldown: (lv) => 66 - lv * 3, describeLevel: (lv) => `${16 + lv * 4} dmg to all · Shield · ${66 - lv * 3}s cooldown` },
+  { id: 'ult_omega', name: 'OMEGA FINALITY', slot: 'ultimate', tag: 'FINAL VERDICT', color: '#ffe49e', maxLevel: 5, unlockFloor: 0, costs: [0, 780, 1180, 1600, 2100], summary: 'The final verdict. Five waves then a devastating strike.', cooldown: (lv) => 70 - lv * 3, describeLevel: (lv) => `5 waves (${6 + lv} dmg) · ${24 + lv * 5} final dmg · ${70 - lv * 3}s cooldown` },
 ];
 
 /**
@@ -450,9 +450,39 @@ export function getUltimateDef(id: UltimateId): SkillDef {
   return ULTIMATES.find((s) => s.id === id)!;
 }
 
-/** The unlock a boss floor grants: a skill on floors 10-90, an ultimate on 25/50/75/100. */
+// ---------------------------------------------------------------- skins (each skin carries its own ultimate)
+
+export interface SkinDef {
+  id: string;
+  name: string;
+  cost: number;
+  ultimateId: UltimateId;
+  unlockBosses: number;
+  color: string;
+}
+
+export const SKINS: readonly SkinDef[] = [
+  { id: 'default', name: 'DEFAULT SKIN', cost: 0, ultimateId: 'ult_starfall', unlockBosses: 0, color: '#fde68a' },
+  { id: 'abyss', name: 'ABYSS SKIN', cost: 8, ultimateId: 'ult_rift', unlockBosses: 2, color: '#60a5fa' },
+  { id: 'singularity', name: 'SINGULARITY SKIN', cost: 10, ultimateId: 'ult_singularity', unlockBosses: 4, color: '#4ff5c3' },
+  { id: 'cathedral', name: 'CATHEDRAL SKIN', cost: 14, ultimateId: 'ult_cathedral', unlockBosses: 6, color: '#ff8ab5' },
+  { id: 'solar', name: 'SOLAR SKIN', cost: 12, ultimateId: 'ult_chronos', unlockBosses: 8, color: '#c084fc' },
+  { id: 'judgement', name: 'JUDGEMENT SKIN', cost: 16, ultimateId: 'ult_judgement', unlockBosses: 10, color: '#fff0b8' },
+  { id: 'void', name: 'VOID SKIN', cost: 18, ultimateId: 'ult_apocalypse', unlockBosses: 12, color: '#f87171' },
+  { id: 'omega', name: 'OMEGA SKIN', cost: 25, ultimateId: 'ult_omega', unlockBosses: 15, color: '#ffe49e' },
+];
+
+export function skinForId(id: string): SkinDef {
+  return SKINS.find((s) => s.id === id) ?? SKINS[0];
+}
+
+export function ultimateForSkin(id: string): UltimateId {
+  return skinForId(id).ultimateId;
+}
+
+/** The unlock a boss floor grants: a skill on floors 10-200. Ultimates come from skins. */
 export function unlockForFloor(floor: number): SkillDef | undefined {
-  return SKILLS.find((s) => s.unlockFloor === floor) ?? ULTIMATES.find((s) => s.unlockFloor === floor);
+  return SKILLS.find((s) => s.unlockFloor === floor);
 }
 
 export function totalArrowLevels(p: ProfileData): number {
@@ -469,17 +499,11 @@ export function unlockedSkillCount(p: ProfileData): number {
  */
 export function grantBossSkills(p: ProfileData): SkillDef[] {
   const awarded: SkillDef[] = [];
-  for (const def of [...SKILLS, ...ULTIMATES]) {
-    if (!p.clearedFloors.includes(def.unlockFloor)) continue;
-    if (def.slot === 'skill') {
-      const id = def.id as SkillId;
-      if (p.skills[id] > 0) continue;
-      p.skills[id] = 1;
-    } else {
-      const id = def.id as UltimateId;
-      if (p.ultimates[id] > 0) continue;
-      p.ultimates[id] = 1;
-    }
+  for (const def of SKILLS) {
+    if (def.unlockFloor <= 0 || !p.clearedFloors.includes(def.unlockFloor)) continue;
+    const id = def.id as SkillId;
+    if (p.skills[id] > 0) continue;
+    p.skills[id] = 1;
     awarded.push(def);
   }
   return awarded;
@@ -710,7 +734,7 @@ export function createDefaultProfile(): ProfileData {
       abyss_heart: 0,
     },
     ultimates: {
-      ult_starfall: 0,
+      ult_starfall: 1,
       ult_singularity: 0,
       ult_cathedral: 0,
       ult_judgement: 0,
@@ -720,7 +744,7 @@ export function createDefaultProfile(): ProfileData {
       ult_omega: 0,
     },
     equippedSkills: [],
-    equippedUltimate: null,
+    equippedUltimate: 'ult_starfall',
     shopCurrency: 0,
     skin: 'default',
     ownedSkins: ['default'],
@@ -739,7 +763,7 @@ export function createDefaultProfile(): ProfileData {
 
 /** The extra Shards a guardian pays out on top of the normal floor clear. */
 export function bossBountyFor(floor: number, kind: 'boss' | 'mini'): number {
-  return kind === 'boss' ? 170 + floor * 4.5 : 90 + floor * 3;
+  return kind === 'boss' ? 220 + floor * 6 : 110 + floor * 4;
 }
 
 /** Floor clear Shard calculation. */
@@ -765,11 +789,11 @@ export function computeFloorShardBreakdown(opts: {
 } {
   const { floor, cleared, firstClear, flawless, wasBoss, wasMiniBoss, kills, motes, bestChain } = opts;
   // Every attempt that hurts a boss is paid for, so a lost duel still funds the upgrades for the next one.
-  const bossDamageShards = Math.round((opts.bossDamage ?? 0) * (0.5 + floor * 0.05));
+  const bossDamageShards = Math.round((opts.bossDamage ?? 0) * (0.75 + floor * 0.075));
 
   const combatShards = Math.max(
-    cleared ? 4 : 0,
-    Math.round(kills * 0.6 + motes * 0.4 + (bestChain >= 3 ? bestChain * 1 : 0)) + bossDamageShards,
+    cleared ? 6 : 0,
+    Math.round(kills * 0.9 + motes * 0.6 + (bestChain >= 3 ? bestChain * 1.5 : 0)) + bossDamageShards,
   );
 
   if (!cleared) {
@@ -786,9 +810,9 @@ export function computeFloorShardBreakdown(opts: {
 
   // Boss bounties are the big payday for beating a boss, and they grow with the floor it was beaten on.
   const bossBounty = wasBoss ? bossBountyFor(floor, 'boss') : wasMiniBoss ? bossBountyFor(floor, 'mini') : 0;
-  const clearShards = 18 + floor * 3.5;
-  const firstClearShards = firstClear ? 16 + floor * 2 + (wasBoss ? 42 : wasMiniBoss ? 20 : 0) : 0;
-  const flawlessShards = flawless ? 12 + floor * 1.5 + (wasBoss ? 30 : wasMiniBoss ? 15 : 0) : 0;
+  const clearShards = 24 + floor * 5;
+  const firstClearShards = firstClear ? 22 + floor * 3 + (wasBoss ? 60 : wasMiniBoss ? 30 : 0) : 0;
+  const flawlessShards = flawless ? 16 + floor * 2 + (wasBoss ? 45 : wasMiniBoss ? 22 : 0) : 0;
   const subtotal = clearShards + bossBounty + firstClearShards + flawlessShards + combatShards;
 
   return { clearShards, bossBounty, firstClearShards, flawlessShards, combatShards, subtotal };

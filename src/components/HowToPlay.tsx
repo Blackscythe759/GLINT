@@ -181,7 +181,7 @@ export function HowToPlay({
                   skill. Equip up to three, and upgrade them to Level 5 with Shards.
                 </li>
                 <li>
-                  <b>ULTIMATES</b>: one arrives every 25 floors (25, 50, 75 and 100). Equip one at a time and
+                                     <b>ULTIMATES</b>: each skin carries its own ultimate. Buy or earn skins in the shop, equip one skin, and
                   change it whenever you like. Trigger it with E, Q, right-click or the on-screen button.
                 </li>
                 <li>

@@ -53,16 +53,16 @@ try {
   const fresh = createDefaultProfile();
   fresh.shards = 50000;
   store.saveProfile(fresh);
-  ok(countAffordableActions(fresh) === 9, 'only the nine arrow upgrades are purchasable on a fresh save');
-  for (const def of [...SKILLS, ...ULTIMATES]) {
+  ok(countAffordableActions(fresh) === 10, 'nine arrow upgrades plus the default skin ultimate are purchasable on a fresh save');
+  for (const def of SKILLS) {
     const id = def.id;
     const res = def.slot === 'skill' ? store.upgradeSkill(id as SkillId) : store.upgradeUltimate(id as UltimateId);
     ok(!res.ok, `${def.name} cannot be bought before its boss is defeated`);
   }
   ok(store.toggleEquipSkill('arc_chain').equippedSkills.length === 0, 'a hidden skill cannot be equipped');
-  ok(store.equipUltimate('ult_starfall').equippedUltimate === null, 'a hidden ultimate cannot be equipped');
+  ok(store.equipUltimate('ult_rift').equippedUltimate === 'ult_starfall', 'a hidden ultimate cannot be equipped');
   ok(SKILLS.length === 20 && SKILLS.every((s) => s.unlockFloor % 10 === 0), 'one skill per level boss, floors 10-200');
-  ok(ULTIMATES.map((u) => u.unlockFloor).join() === '25,50,75,100,125,150,175,200', 'ultimates arrive every 25 floors');
+  ok(ULTIMATES.map((u) => u.unlockFloor).join() === '0,0,0,0,0,0,0,0', 'ultimates are granted by skins, not boss floors');
   ok(new Set([...SKILLS, ...ULTIMATES].map((s) => s.name)).size === 28, 'every unlock has its own name');
 
   let result: { wave: number; cleared: boolean; damageTaken: number; wasBoss: boolean; wasMiniBoss: boolean; kills: number; motes: number; slicedBullets: number; bestChain: number; maxMult: number; bossName?: string; bossTip?: string } | null = null;
@@ -134,13 +134,15 @@ try {
   ok(migrated.arrow.edge === 3 && migrated.clearedFloors.length === 4, 'arrow upgrades and cleared floors are untouched');
   ok(migrated.skills.arc_chain === 2 && migrated.skills.afterburn === 1 && migrated.skills.seeker_wisps === 0, 'earned skills are kept; only defeated bosses add new ones');
   ok(migrated.equippedSkills.join() === 'arc_chain', 'a still-valid loadout is carried over');
-  ok(migrated.ultimates.ult_starfall === 0, 'no ultimate is granted without clearing its floor');
+  ok(migrated.ultimates.ult_starfall === 1, 'the default skin carries its ultimate');
   ok(JSON.parse(localStorage.getItem(STORAGE_KEYS.profile)!).skills.afterburn === 1, 'the migration is saved');
 
   console.log('Loadout: three skills, one ultimate');
   const all = createDefaultProfile();
   all.shards = 20000;
   all.clearedFloors = [...SKILLS, ...ULTIMATES].map((s) => s.unlockFloor);
+  all.ownedSkins = ['default', 'judgement'];
+  all.ultimates.ult_judgement = 1;
   store.saveProfile(all);
   for (const s of SKILLS) store.toggleEquipSkill(s.id as SkillId);
   const capped = store.loadProfile();

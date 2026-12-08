@@ -9,7 +9,7 @@ import { MAX_CLEARS, MAX_FLOOR, SECTORS } from './game/config';
 import { Game } from './game/game';
 import { Hud, type HudElements } from './game/hud';
 import { fmt } from './game/math';
-import { ACHIEVEMENTS, countAffordableActions, type ProfileData, type SkillId } from './game/progression';
+import { ACHIEVEMENTS, SKINS, countAffordableActions, skinForId, ultimateForSkin, type ProfileData, type SkillId } from './game/progression';
 import * as store from './game/storage';
 import * as cloud from './game/cloud';
 import type { SaveNameResult } from './game/cloud';
@@ -2046,29 +2046,40 @@ export default function App() {
             <h2>SHOP (FLOOR 101+)</h2>
             <p className="shop-note">High-cost cosmetics and skill tomes. Cores: {profile.shopCurrency}</p>
             <div className="shop-grid">
-              {[
-                { id: 'abyss', name: 'Abyss Skin', cost: 8, type: 'skin' },
-                { id: 'solar', name: 'Solar Skin', cost: 12, type: 'skin' },
-                { id: 'void', name: 'Void Skin', cost: 18, type: 'skin' },
-                { id: 'omega', name: 'Omega Skin', cost: 25, type: 'skin' },
-              ].map((item) => (
-                <div key={item.id} className="shop-item">
-                  <b>{item.name}</b>
-                  <span>{item.cost} ✦</span>
+              {SKINS.filter((skin) => skin.unlockBosses <= (profile.stats?.bossKills ?? 0) || profile.ownedSkins.includes(skin.id)).map((skin) => (
+                <div key={skin.id} className="shop-item">
+                  <b>{skin.name}</b>
+                  <span>{skin.cost} ✦ · {skinForId(skin.id).ultimateId.replace('ult_', '').toUpperCase()} ULTIMATE</span>
+                  {!profile.ownedSkins.includes(skin.id) && skin.unlockBosses > 0 && (
+                    <small>Unlocks after {skin.unlockBosses} boss clears</small>
+                  )}
                   <button
                     className="btn small"
-                    disabled={profile.shopCurrency < item.cost && !profile.ownedSkins.includes(item.id)}
+                    disabled={
+                      !profile.ownedSkins.includes(skin.id) &&
+                      (profile.shopCurrency < skin.cost || (skin.unlockBosses > (profile.stats?.bossKills ?? 0)))
+                    }
                     onClick={() => {
-                      if (profile.ownedSkins.includes(item.id)) {
-                        const next = { ...profile, skin: item.id };
+                      if (profile.ownedSkins.includes(skin.id)) {
+                        const ult = ultimateForSkin(skin.id);
+                        const next = { ...profile, skin: skin.id, equippedUltimate: ult };
+                        if (profile.ultimates[ult] <= 0) next.ultimates = { ...profile.ultimates, [ult]: 1 };
                         setProfile(next); store.saveProfile(next);
-                      } else if (profile.shopCurrency >= item.cost) {
-                        const next = { ...profile, shopCurrency: profile.shopCurrency - item.cost, ownedSkins: [...profile.ownedSkins, item.id], skin: item.id };
+                      } else if (profile.shopCurrency >= skin.cost && skin.unlockBosses <= (profile.stats?.bossKills ?? 0)) {
+                        const ult = ultimateForSkin(skin.id);
+                        const next = {
+                          ...profile,
+                          shopCurrency: profile.shopCurrency - skin.cost,
+                          ownedSkins: [...profile.ownedSkins, skin.id],
+                          skin: skin.id,
+                          equippedUltimate: ult,
+                          ultimates: { ...profile.ultimates, [ult]: Math.max(1, profile.ultimates[ult] ?? 0) },
+                        };
                         setProfile(next); store.saveProfile(next);
                       }
                     }}
                   >
-                    {profile.ownedSkins.includes(item.id) ? (profile.skin === item.id ? 'EQUIPPED' : 'EQUIP') : 'BUY'}
+                    {profile.ownedSkins.includes(skin.id) ? (profile.skin === skin.id ? 'EQUIPPED' : 'EQUIP') : 'BUY'}
                   </button>
                 </div>
               ))}

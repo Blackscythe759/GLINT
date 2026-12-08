@@ -4,7 +4,9 @@ import {
   LEGACY_SKILL_COSTS,
   MAX_SKILL_SLOTS,
   SKILLS,
+  SKINS,
   ULTIMATES,
+  ultimateForSkin,
   computeFloorShardBreakdown,
   createDefaultProfile,
   evaluateAchievements,
@@ -267,6 +269,12 @@ export function loadProfile(): ProfileData {
       ? Array.from(new Set(p.ownedSkins.filter((s): s is string => typeof s === 'string')))
       : [...base.ownedSkins];
     if (!ownedSkins.includes(skin)) ownedSkins.push(skin);
+    if (!ownedSkins.includes('default')) ownedSkins.unshift('default');
+    for (const skinId of ownedSkins) {
+      const ult = ultimateForSkin(skinId);
+      if (ultimates[ult] <= 0) ultimates[ult] = 1;
+    }
+    if (!equippedUltimate) equippedUltimate = ultimateForSkin(skin);
     const shopCurrency = typeof p.shopCurrency === 'number' && p.shopCurrency >= 0 ? Math.floor(p.shopCurrency) : 0;
 
     const clearedFloors = Array.isArray(p.clearedFloors)
@@ -472,11 +480,22 @@ export function commitFloorOutcome(opts: {
 
   // Shop currency (cores): earned from boss defeats, including retries.
   if (opts.cleared && (opts.wasBoss || opts.wasMiniBoss)) {
-    p.shopCurrency += opts.wasBoss ? 3 : 1;
+    p.shopCurrency += opts.wasBoss ? 5 : 2;
   }
 
   // Every level boss defeat grants its own skill or ultimate, free at Level 1.
   const newSkills = grantBossSkills(p);
+
+  // Skins are awarded as the player clears bosses; each skin carries its own ultimate.
+  const bossClears = p.stats.bossKills;
+  for (const skin of SKINS) {
+    if (skin.unlockBosses <= bossClears && !p.ownedSkins.includes(skin.id)) {
+      p.ownedSkins.push(skin.id);
+      if (p.ultimates[skin.ultimateId] <= 0) p.ultimates[skin.ultimateId] = 1;
+    }
+  }
+  // Keep the equipped ultimate in sync with the equipped skin.
+  if (!p.equippedUltimate) p.equippedUltimate = ultimateForSkin(p.skin);
 
   const { newlyUnlocked, rewardShards } = evaluateAchievements(p, {
     floor: opts.floor,
@@ -621,6 +640,18 @@ export function applySave(save: CloudSave | null | undefined): void {
   };
   const maxCleared = merged.clearedFloors.length ? Math.max(...merged.clearedFloors) : 0;
   merged.unlockedFloor = Math.max(merged.unlockedFloor, Math.min(MAX_FLOOR, maxCleared + 1));
+  // Ensure skins and their ultimates are granted from merged boss progress.
+  const bossClears = merged.stats.bossKills;
+  for (const skin of SKINS) {
+    if (skin.unlockBosses <= bossClears && !merged.ownedSkins.includes(skin.id)) {
+      merged.ownedSkins.push(skin.id);
+    }
+  }
+  for (const skinId of merged.ownedSkins) {
+    const ult = ultimateForSkin(skinId);
+    if (merged.ultimates[ult] <= 0) merged.ultimates[ult] = 1;
+  }
+  if (!merged.equippedUltimate) merged.equippedUltimate = ultimateForSkin(merged.skin);
   saveProfile(merged);
 }
 

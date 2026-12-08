@@ -475,7 +475,7 @@ export function computePlayerStats(p: ProfileData): ComputedPlayerStats {
     dashSpeedMul: 1 + wings * 0.03,
     slashDamage: 1 + edge * 0.35 + force * 0.15,
     slashReachBonus: wings * 3 + precision * 2,
-    magnetRadius: 125 + magnet * 28 + overcharge * 12,
+    magnetRadius: 150 + magnet * 30 + overcharge * 12,
     moteChargeGain: 0.25 + magnet * 0.04 + overcharge * 0.03,
     goldChance: 0.08 + magnet * 0.015,
     hurtInvuln: PLAYER.hurtInvuln + hull * 0.12,

@@ -2269,7 +2269,7 @@ export class Game {
       const dx = p.x - m.x;
       const dy = p.y - m.y;
       const d = Math.hypot(dx, dy) || 1;
-      if (d < p.r + m.r + 5) {
+      if (d < p.r + m.r + 14) {
         this.collectMote(m);
         continue;
       }
@@ -2278,7 +2278,8 @@ export class Game {
         m.vx += (dx / d) * acc * dt;
         m.vy += (dy / d) * acc * dt;
         const sp = Math.hypot(m.vx, m.vy);
-        const cap = magnetAll ? 950 : 780;
+        // Slow motes as they get close so they don't overshoot and 'escape' past the player.
+        const cap = magnetAll ? 950 : (d < 90 ? 320 : 780);
         if (sp > cap) {
           m.vx *= cap / sp;
           m.vy *= cap / sp;

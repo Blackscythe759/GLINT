@@ -231,6 +231,7 @@ export function ArmoryModal({
                           <i key={idx} className={idx < lv ? 'on' : ''} style={idx < lv ? { background: u.color } : undefined} />
                         ))}
                       </div>
+                      <p className="skill-summary">{u.summary}</p>
                       <p className="upg-desc">{u.describe(lv)}</p>
                       {!maxed && <p className="upg-next">Next: {u.describe(lv + 1)}</p>}
                       <button

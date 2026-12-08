@@ -104,7 +104,10 @@ export function castUltimate(c: UltimateCtx, id: UltimateId): boolean {
       return false;
   }
   fx.text(p.x, p.y - 36, id === 'ult_starfall' ? 'STARFALL REQUIEM' : id === 'ult_singularity' ? 'CHRONO SINGULARITY' : id === 'ult_cathedral' ? 'SUPERNOVA CATHEDRAL' : 'OMEGA JUDGEMENT', color, 20);
-  fx.flash = Math.max(fx.flash, 0.3);
+  // A lingering 3-second ultimate aura so the cast is clearly readable.
+  fx.ring(p.x, p.y, color, 24, 360, 3.0, 5);
+  fx.ring(p.x, p.y, '#ffffff', 16, 280, 3.0, 2);
+  fx.flash = Math.max(fx.flash, 0.35);
   fx.shake(0.45);
   return true;
 }

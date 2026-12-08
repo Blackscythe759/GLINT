@@ -1613,7 +1613,7 @@ export default function App() {
           className="joy-base"
           onPointerDown={(e) => {
             e.preventDefault();
-            e.currentTarget.setPointerCapture(e.pointerId);
+            try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not critical */ }
             const r = e.currentTarget.getBoundingClientRect();
             const cx = r.left + r.width / 2;
             const cy = r.top + r.height / 2;

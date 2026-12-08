@@ -583,6 +583,8 @@ function FloorClearScreen({
   result,
   report,
   profile,
+  newHighScore,
+  highScoreBonus,
   onNextFloor,
   onOpenArmory,
   onReplay,
@@ -591,6 +593,8 @@ function FloorClearScreen({
   result: FloorResult;
   report: FloorOutcomeReport;
   profile: ProfileData;
+  newHighScore?: boolean;
+  highScoreBonus?: number;
   onNextFloor: () => void;
   onOpenArmory: (tab: ArmoryTab) => void;
   onReplay: () => void;
@@ -624,6 +628,13 @@ function FloorClearScreen({
         <div className="clear-sub">
           SCORE {fmt(result.score)} · WALLET <b>✦ {fmt(profile.shards)}</b>
         </div>
+
+        {newHighScore && (
+          <div className="guide-tip">
+            <b>NEW HIGH SCORE</b>
+            You beat your previous best score! Bonus shards awarded.
+          </div>
+        )}
 
         {isBoss && result.bossTip && (
           <div className="guide-tip">
@@ -660,6 +671,12 @@ function FloorClearScreen({
               <div className="hi">
                 <span>Flawless (No Damage!)</span>
                 <b>+{b.flawlessShards} ✦</b>
+              </div>
+            )}
+            {(highScoreBonus ?? 0) > 0 && (
+              <div className="hi">
+                <span>High Score Bonus (NEW BEST!)</span>
+                <b>+{highScoreBonus} ✦</b>
               </div>
             )}
             <div>
@@ -724,6 +741,8 @@ function GameOverScreen({
   playerName,
   syncNote,
   touch,
+  newHighScore,
+  highScoreBonus,
   onRestart,
   onOpenArmory,
   onMenu,
@@ -735,6 +754,8 @@ function GameOverScreen({
   playerName: string;
   syncNote: string | null;
   touch: boolean;
+  newHighScore?: boolean;
+  highScoreBonus?: number;
   onRestart: () => void;
   onOpenArmory: (tab: ArmoryTab) => void;
   onMenu: () => void;
@@ -757,13 +778,18 @@ function GameOverScreen({
             : !playerName
               ? 'SET YOUR NAME IN HIGH SCORES'
               : myClear
-                ? `YOUR BEST: FLOOR ${myClear.floor} CLEARED`
+                ? `YOUR BEST: FLOOR ${myClear.floor} CLEARED${newHighScore ? ' · NEW HIGH SCORE!' : ''}`
                 : 'NO FLOORS CLEARED YET'}
         </div>
 
         {report && report.totalShardsGained > 0 && (
           <div className="over-shards">
             SALVAGED <b>+{fmt(report.totalShardsGained)} ✦</b> · WALLET <b>✦ {fmt(profile.shards)}</b>
+          </div>
+        )}
+        {(highScoreBonus ?? 0) > 0 && (
+          <div className="over-shards">
+            HIGH SCORE BONUS <b>+{fmt(highScoreBonus ?? 0)} ✦</b>
           </div>
         )}
 
@@ -843,11 +869,14 @@ export default function App() {
     const seen = store.loadSettings().onboarded;
     return { open: !seen, first: !seen };
   });
-  const [clearState, setClearState] = useState<{ result: FloorResult; report: FloorOutcomeReport } | null>(null);
+  const [clearState, setClearState] = useState<{ result: FloorResult; report: FloorOutcomeReport; newHighScore?: boolean; highScoreBonus?: number } | null>(null);
   const [overState, setOverState] = useState<{
     result: FloorResult;
     report: FloorOutcomeReport | null;
+    newHighScore?: boolean;
+    highScoreBonus?: number;
   } | null>(null);
+  const bestScoreRef = useRef<number>(store.loadSettings().bestScore);
   const [cloudState, setCloudState] = useState<cloud.CloudState>(cloud.cloudEnabled ? 'connecting' : 'local');
   const [syncNote, setSyncNote] = useState<string | null>(null);
   const [linkCode, setLinkCode] = useState<string | null>(null);
@@ -860,6 +889,10 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
 
   // remember the selected floor across visits
+  useEffect(() => {
+    bestScoreRef.current = bestScore;
+  }, [bestScore]);
+
   useEffect(() => {
     store.saveSettings({ ...store.loadSettings(), selectedFloor: startFloor });
   }, [startFloor]);
@@ -1209,9 +1242,21 @@ export default function App() {
       setProfile(report.profile);
       setStartFloor(Math.min(MAX_FLOOR, r.wave + 1));
       game.syncProfile(report.profile);
+      const oldBest = bestScoreRef.current;
       const nextBest = store.recordBestScore(r.score);
+      const isNewHighScore = r.score > oldBest;
       setBestScore(nextBest);
       game.best = nextBest;
+      let highScoreBonus = 0;
+      if (isNewHighScore) {
+        highScoreBonus = Math.min(500, Math.max(30, Math.floor(r.score / 100)));
+        const p = report.profile;
+        p.shards += highScoreBonus;
+        p.totalShardsEarned += highScoreBonus;
+        store.saveProfile(p);
+        setProfile(p);
+        game.syncProfile(p);
+      }
       const name = playerNameRef.current;
       if (name) {
         const entry = store.recordClear(name, r.wave).entry;
@@ -1221,7 +1266,7 @@ export default function App() {
           void pushSaveNow(name);
         }
       }
-      setClearState({ result: r, report });
+      setClearState({ result: r, report, newHighScore: isNewHighScore, highScoreBonus });
     };
 
     game.onGameOver = (r) => {
@@ -1240,9 +1285,21 @@ export default function App() {
       setProfile(report.profile);
       game.syncProfile(report.profile);
 
+      const oldBest = bestScoreRef.current;
       const nextBest = store.recordBestScore(r.score);
+      const isNewHighScore = r.score > oldBest;
       setBestScore(nextBest);
       game.best = nextBest;
+      let highScoreBonus = 0;
+      if (isNewHighScore) {
+        highScoreBonus = Math.min(500, Math.max(30, Math.floor(r.score / 100)));
+        const p = report.profile;
+        p.shards += highScoreBonus;
+        p.totalShardsEarned += highScoreBonus;
+        store.saveProfile(p);
+        setProfile(p);
+        game.syncProfile(p);
+      }
       const name = playerNameRef.current;
       if (name) {
         if (r.cleared) {
@@ -1258,7 +1315,7 @@ export default function App() {
         }
         void pushSaveNow(name);
       }
-      setOverState({ result: r, report });
+      setOverState({ result: r, report, newHighScore: isNewHighScore, highScoreBonus });
       if (r.victory) audio.record();
     };
 
@@ -1763,6 +1820,8 @@ export default function App() {
           result={clearState.result}
           report={clearState.report}
           profile={profile}
+          newHighScore={clearState.newHighScore}
+          highScoreBonus={clearState.highScoreBonus}
           onNextFloor={advanceNextFloor}
           onOpenArmory={openArmory}
           onReplay={() => gameRef.current?.restart()}
@@ -1776,6 +1835,8 @@ export default function App() {
           report={overState.report}
           profile={profile}
           clears={clears}
+          newHighScore={overState.newHighScore}
+          highScoreBonus={overState.highScoreBonus}
           playerName={playerName}
           syncNote={syncNote}
           touch={touch}

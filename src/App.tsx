@@ -2224,6 +2224,7 @@ export default function App() {
           firstTime={guide.first}
           name={playerName}
           onOpenShop={() => setShopOpen(true)}
+          onSignInGoogle={() => void handleConnectGoogle()}
           onName={savePlayerName}
           onLinkCode={async (code: string) => {
             if (!cloud.cloudEnabled) return { ok: false, message: 'Shared board is not configured.' };

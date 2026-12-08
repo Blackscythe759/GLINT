@@ -39,6 +39,7 @@ export function HowToPlay({
   onName,
   onLinkCode,
   onOpenShop,
+  onSignInGoogle,
   onClose,
 }: {
   touch: boolean;
@@ -47,6 +48,7 @@ export function HowToPlay({
   onName: (name: string) => Promise<SaveNameResult>;
   onLinkCode?: (code: string) => Promise<{ ok: boolean; message?: string }>;
   onOpenShop?: () => void;
+  onSignInGoogle?: () => void | Promise<void>;
   onClose: () => void;
 }) {
   const [page, setPage] = useState<Page>(firstTime ? 'basics' : 'controls');
@@ -226,6 +228,14 @@ export function HowToPlay({
 
         {firstTime && (
           <div className="identity-box">
+            {onSignInGoogle && (
+              <div className="btn-col" style={{ marginBottom: 10 }}>
+                <button className="btn primary" onClick={() => void onSignInGoogle()}>
+                  CONTINUE WITH GOOGLE
+                </button>
+                <span className="identity-hint">Use this to recover an existing Google-linked account.</span>
+              </div>
+            )}
             {onLinkCode && (
               <div className="link-toggle">
                 <button

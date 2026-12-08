@@ -2039,8 +2039,8 @@ export default function App() {
       )}
 
       {shopOpen && (
-        <div className="modal-backdrop" onClick={() => setShopOpen(false)}>
-          <div className="modal shop-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-backdrop" style={{ zIndex: 10 }} onClick={() => setShopOpen(false)}>
+          <div className="modal shop-modal" style={{ zIndex: 11 }} onClick={(e) => e.stopPropagation()}>
             <h2>SHOP</h2>
             <p className="shop-note">High-cost cosmetics and skill tomes. Cores: {profile.shopCurrency}</p>
             <div className="shop-grid">
@@ -2200,6 +2200,7 @@ export default function App() {
           touch={touch}
           firstTime={guide.first}
           name={playerName}
+          onOpenShop={() => setShopOpen(true)}
           onName={savePlayerName}
           onLinkCode={async (code: string) => {
             if (!cloud.cloudEnabled) return { ok: false, message: 'Shared board is not configured.' };

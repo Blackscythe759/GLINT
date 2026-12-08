@@ -38,6 +38,7 @@ export function HowToPlay({
   name,
   onName,
   onLinkCode,
+  onOpenShop,
   onClose,
 }: {
   touch: boolean;
@@ -45,6 +46,7 @@ export function HowToPlay({
   name: string;
   onName: (name: string) => Promise<SaveNameResult>;
   onLinkCode?: (code: string) => Promise<{ ok: boolean; message?: string }>;
+  onOpenShop?: () => void;
   onClose: () => void;
 }) {
   const [page, setPage] = useState<Page>(firstTime ? 'basics' : 'controls');
@@ -331,6 +333,11 @@ export function HowToPlay({
                     : "GOT IT · LET'S PLAY"
                   : 'CLOSE'}
           </button>
+          {onOpenShop && (
+            <button className="btn small" onClick={onOpenShop}>
+              SHOP
+            </button>
+          )}
         </div>
       </div>
     </div>

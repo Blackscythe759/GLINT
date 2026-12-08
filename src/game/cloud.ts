@@ -201,6 +201,39 @@ export async function claimName(name: string): Promise<CloudResult> {
 }
 
 /** Raises the device's own row to the highest floor it has cleared. */
+const boardCallbacks = new Set<(name: string, floor: number) => void>();
+let boardChannel: ReturnType<SupabaseClient['channel']> | null = null;
+
+function ensureBoardChannel() {
+  if (boardChannel) return boardChannel;
+  boardChannel = sb().channel('glint-board-live');
+  boardChannel
+    .on('broadcast', { event: 'clear' }, (payload) => {
+      const p = (payload?.payload ?? {}) as { name?: unknown; floor?: unknown };
+      if (typeof p.name !== 'string' || typeof p.floor !== 'number') return;
+      for (const cb of boardCallbacks) cb(p.name, p.floor);
+    })
+    .subscribe();
+  return boardChannel;
+}
+
+/** Subscribe to other players' clear broadcasts for near-live board updates. */
+export function subscribeBoardUpdates(cb: (name: string, floor: number) => void): () => void {
+  if (!cloudEnabled) return () => undefined;
+  boardCallbacks.add(cb);
+  ensureBoardChannel();
+  return () => {
+    boardCallbacks.delete(cb);
+  };
+}
+
+/** Broadcast a clear to other clients for near-live board updates. */
+export async function broadcastClear(name: string, floor: number): Promise<void> {
+  if (!cloudEnabled) return;
+  const ch = ensureBoardChannel();
+  await ch.send({ type: 'broadcast', event: 'clear', payload: { name, floor } });
+}
+
 export async function submitClear(name: string, floor: number): Promise<CloudResult> {
   if (!cloudEnabled) return 'ok';
   await timed(ensureAuth());

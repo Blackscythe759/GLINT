@@ -1123,6 +1123,15 @@ export default function App() {
     void refreshBoard();
   }, [refreshBoard]);
 
+  // Near-live scoreboard updates when another client clears a floor.
+  useEffect(() => {
+    if (!cloud.cloudEnabled) return;
+    const unsubscribe = cloud.subscribeBoardUpdates(() => {
+      void refreshBoard();
+    });
+    return unsubscribe;
+  }, [refreshBoard]);
+
   /** Pulls the signed-in account's save, even before a name is claimed. */
   const restoreAccountSave = useCallback(async () => {
     try {
@@ -1287,6 +1296,8 @@ export default function App() {
       if (status === 'ok') {
         setCloudState('online');
         setSyncNote(null);
+        void cloud.broadcastClear(name, floor);
+        void refreshBoard();
       } else if (status === 'taken') {
         setSyncNote('NAME TAKEN · choose a different name in HIGH SCORES.');
       } else if (status === 'full') {

@@ -681,7 +681,7 @@ export function applySave(save: CloudSave | null | undefined): void {
       : remoteWalletNewer
         ? Math.max(0, save.shards || 0)
         : p.walletUpdatedAt > 0
-          ? p.shards
+          ? Math.max(p.shards, typeof save.shards === 'number' ? save.shards : 0)
           : Math.max(p.shards, typeof save.shards === 'number' ? save.shards : 0),
     totalShardsEarned: Math.max(
       p.totalShardsEarned,

@@ -102,7 +102,7 @@ export class Hud {
       this.cls('bossWrap', 'armored', m.bossArmor);
     }
 
-    // lives (supports up to 8 upgraded hull lives)
+    // lives (supports up to 11 max HP)
     for (let i = 0; i < this.lives.length; i++) {
       const shown = i < m.maxHp;
       const on = i < m.hp;

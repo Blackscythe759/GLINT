@@ -1900,7 +1900,7 @@ export default function App() {
         <div className="hud-l">
           <div className="hud-row">
             <div className="lives" ref={el('lives')}>
-              {Array.from({ length: 8 }, (_, idx) => (
+              {Array.from({ length: 11 }, (_, idx) => (
                 <span key={idx} className={`life${idx < 3 ? ' shown on' : ''}`}>
                   <DartIcon />
                 </span>

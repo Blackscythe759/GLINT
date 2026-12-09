@@ -600,6 +600,8 @@ export function grantBossSkills(p: ProfileData): SkillDef[] {
   return awarded;
 }
 
+export const MAX_HP_CAP = 11;
+
 export function computePlayerStats(p: ProfileData): ComputedPlayerStats {
   const edge = p.arrow.edge || 0;
   const thruster = p.arrow.thruster || 0;
@@ -619,7 +621,7 @@ export function computePlayerStats(p: ProfileData): ComputedPlayerStats {
   const total = edge + thruster + hull + wings + magnet + breaker + force + precision + overcharge + overdrive + capacitor + aegis + aerodynamics + siphon + shred;
 
   return {
-    maxHp: PLAYER.maxHp + hull + Math.floor(aegis / 2),
+    maxHp: Math.min(MAX_HP_CAP, PLAYER.maxHp + hull + Math.floor(aegis / 2)),
     maxCharges: PLAYER.charges + (thruster >= 3 ? 1 : 0) + (thruster >= 7 ? 1 : 0) + (capacitor >= 4 ? 1 : 0) + (capacitor >= 8 ? 1 : 0),
     recharge: PLAYER.recharge * Math.pow(0.92, thruster),
     speedMul: 1 + wings * 0.04 + aerodynamics * 0.02,

@@ -42,13 +42,13 @@ Read `SECURITY.md` before deploying. Database hardening lives in
 `supabase/migrations/`; run the files in numeric order. The live security smoke
 tests are in `scripts/security.ts`.
 
-## Deploy (Vercel)
+## Deploy (Cloudflare Pages)
 
 1. Push this repo to GitHub.
-2. Import the repo in Vercel.
+2. Create a Pages project from the repo.
 3. Build command: `npm run build` · Output directory: `dist`.
-4. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` under Project → Settings → Environment Variables.
-5. Redeploy.
+4. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` as production environment variables.
+5. Redeploy. Pages applies `public/_headers` and the `public/` manifest/icons automatically.
 
 ## Supabase setup
 

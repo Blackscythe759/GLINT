@@ -1,3 +1,4 @@
+import * as cache from './cache';
 import { MAX_CLEARS, MAX_FLOOR, STORAGE_KEYS } from './config';
 import {
   ARROW_UPGRADES,
@@ -360,6 +361,13 @@ export function loadProfile(): ProfileData {
 
     const granted = grantBossSkills(profile);
     if (refund > 0 || granted.length > 0) saveProfile(profile);
+    // The server cache is signed. A direct console edit changes the JSON but
+    // not the signature, so the profile is discarded and refetched.
+    if (cache.isServerManaged() && !serverProfileConsistent(profile)) {
+      write(STORAGE_KEYS.profile, JSON.stringify(base));
+      cache.clearSignature();
+      return base;
+    }
     return profile;
   } catch {
     return base;
@@ -368,7 +376,188 @@ export function loadProfile(): ProfileData {
 
 export function saveProfile(p: ProfileData): void {
   p.walletUpdatedAt = Date.now();
-  write(STORAGE_KEYS.profile, JSON.stringify(p));
+  const raw = JSON.stringify(p);
+  write(STORAGE_KEYS.profile, raw);
+  // Re-sign changes made by the game itself. Edits made straight in the
+  // console never pass through here, so their signature stays stale.
+  if (cache.isServerManaged()) void cache.signProfile(raw);
+}
+
+// ---------------------------------------------------------------- server profile
+
+export interface ServerProfilePayload {
+  profile: {
+    shards: number;
+    totalShardsEarned: number;
+    shopCurrency: number;
+    unlockedFloor: number;
+    clearedFloors: number[];
+    bestScore: number;
+    stats?: Record<string, number>;
+    equippedSkills: string[];
+    equippedUltimate: string | null;
+    skin: string;
+    ownedSkins: string[];
+    achievements: string[];
+    walletUpdatedAt: number;
+  };
+  upgrades: Record<string, number>;
+  cacheKey?: string | null;
+}
+
+function clampLevel(value: number | undefined, max: number): number {
+  return Math.max(0, Math.min(max, Math.floor(value ?? 0)));
+}
+
+/** Shards the current upgrade levels could have cost. Used as a cross-check. */
+function spentOnUpgrades(p: ProfileData): number {
+  let spent = 0;
+  for (const u of ARROW_UPGRADES) {
+    const lv = p.arrow[u.id] || 0;
+    for (let i = 0; i < lv; i += 1) spent += upgradeCost(u, i);
+  }
+  // Level 1 of a skill/ultimate is a free boss or skin grant.
+  for (const s of SKILLS) {
+    const lv = p.skills[s.id as SkillId] || 0;
+    for (let i = 1; i < lv; i += 1) spent += upgradeCost(s, i);
+  }
+  for (const u of ULTIMATES) {
+    const lv = p.ultimates[u.id as UltimateId] || 0;
+    for (let i = 1; i < lv; i += 1) spent += upgradeCost(u, i);
+  }
+  return spent;
+}
+
+/** Catches impossible local states even before the signature check finishes. */
+export function serverProfileConsistent(p: ProfileData): boolean {
+  const maxCleared = p.clearedFloors.length ? Math.max(...p.clearedFloors) : 0;
+  if (p.unlockedFloor > Math.min(MAX_FLOOR, maxCleared + 1)) return false;
+  if (p.totalShardsEarned > 100000000) return false;
+  // A small tolerance absorbs legacy imports; a free maxed save exceeds it by far.
+  if (spentOnUpgrades(p) > p.totalShardsEarned + 1000) return false;
+  return true;
+}
+
+/** Replaces the local cache with the server's authoritative profile. */
+export function applyServerProfile(payload: ServerProfilePayload): ProfileData {
+  const src = payload.profile;
+  const base = createDefaultProfile();
+
+  const arrow = { ...base.arrow };
+  for (const u of ARROW_UPGRADES) {
+    arrow[u.id] = clampLevel(payload.upgrades[`arrow:${u.id}`], u.maxLevel);
+  }
+  const skills = { ...base.skills };
+  for (const s of SKILLS) {
+    skills[s.id as SkillId] = clampLevel(payload.upgrades[`skill:${s.id}`], s.maxLevel);
+  }
+  const ultimates = { ...base.ultimates };
+  for (const u of ULTIMATES) {
+    ultimates[u.id as UltimateId] = clampLevel(payload.upgrades[`ultimate:${u.id}`], u.maxLevel);
+  }
+
+  const validSkins = new Set(SKINS.map((s) => s.id));
+  const ownedSkins = Array.from(
+    new Set(src.ownedSkins.filter((id) => validSkins.has(id))),
+  );
+  if (!ownedSkins.includes('default')) ownedSkins.unshift('default');
+  const skin = validSkins.has(src.skin) && ownedSkins.includes(src.skin) ? src.skin : 'default';
+
+  const equippedSkills = src.equippedSkills
+    .filter((id): id is SkillId => isSkillId(id) && skills[id] > 0)
+    .slice(0, MAX_SKILL_SLOTS);
+  let equippedUltimate: UltimateId | null = null;
+  if (src.equippedUltimate && isUltimateId(src.equippedUltimate) && ultimates[src.equippedUltimate] > 0) {
+    equippedUltimate = src.equippedUltimate;
+  }
+  if (!equippedUltimate) equippedUltimate = ultimateForSkin(skin);
+
+  const clearedFloors = Array.from(
+    new Set(
+      src.clearedFloors.filter(
+        (f): f is number => typeof f === 'number' && Number.isInteger(f) && f >= 1 && f <= MAX_FLOOR,
+      ),
+    ),
+  ).sort((a, b) => a - b);
+  const maxCleared = clearedFloors.length ? Math.max(...clearedFloors) : 0;
+  const unlockedFloor = Math.max(
+    1,
+    Math.min(MAX_FLOOR, Math.floor(src.unlockedFloor) || 1),
+    Math.min(MAX_FLOOR, maxCleared + 1),
+  );
+
+  const st = src.stats ?? {};
+  const stat = (v: unknown, fallback = 0) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : fallback;
+
+  const profile: ProfileData = {
+    walletUpdatedAt: stat(src.walletUpdatedAt, Date.now()),
+    shards: Math.min(100000000, Math.max(0, Math.floor(src.shards) || 0)),
+    totalShardsEarned: Math.min(100000000, Math.max(0, Math.floor(src.totalShardsEarned) || 0)),
+    unlockedFloor,
+    clearedFloors,
+    arrow,
+    skills,
+    ultimates,
+    equippedSkills,
+    equippedUltimate,
+    skin,
+    ownedSkins,
+    shopCurrency: Math.min(100000, Math.max(0, Math.floor(src.shopCurrency) || 0)),
+    achievements: Array.isArray(src.achievements)
+      ? src.achievements.filter((a): a is string => typeof a === 'string')
+      : [],
+    stats: {
+      totalKills: stat(st.totalKills),
+      totalMotes: stat(st.totalMotes),
+      slicedBullets: stat(st.slicedBullets),
+      bestChain: stat(st.bestChain),
+      maxMult: Math.max(1, stat(st.maxMult, 1)),
+      flawlessFloors: stat(st.flawlessFloors),
+      bossKills: stat(st.bossKills),
+    },
+  };
+
+  cache.saveCacheKey(payload.cacheKey ?? null);
+  cache.markServerManaged();
+
+  const s = loadSettings();
+  saveSettings({
+    ...s,
+    bestScore: Math.max(0, Math.floor(src.bestScore) || 0),
+    bestFloor: Math.max(1, unlockedFloor - 1),
+    selectedFloor: Math.max(1, Math.min(unlockedFloor, s.selectedFloor || 1)),
+  });
+  saveProfile(profile);
+  return profile;
+}
+
+/** Verifies the signed cache before the first server fetch. */
+export async function verifyServerCache(): Promise<boolean> {
+  if (!cache.isServerManaged()) return true;
+  const raw = read(STORAGE_KEYS.profile);
+  if (!raw) return true;
+  const ok = await cache.verifyProfile(raw);
+  if (!ok) {
+    const base = createDefaultProfile();
+    write(STORAGE_KEYS.profile, JSON.stringify(base));
+    cache.clearSignature();
+  }
+  return ok;
+}
+
+// ---------------------------------------------------------------- server purchase bridge
+
+/** What the UI did locally; the authoritative copy is requested from the server. */
+export type ServerAction = { kind: 'upgrade' | 'item' | 'equip'; id: string };
+let serverActionHandler: ((action: ServerAction) => void) | null = null;
+
+export function setServerActionHandler(fn: ((action: ServerAction) => void) | null): void {
+  serverActionHandler = fn;
+}
+
+function notifyServer(action: ServerAction): void {
+  serverActionHandler?.(action);
 }
 
 /** Shop purchases are made against the latest saved wallet, then saved atomically. */
@@ -384,6 +573,7 @@ export function buySkin(id: string): { ok: boolean; profile: ProfileData } {
   p.ultimates[skin.ultimateId] = Math.max(1, p.ultimates[skin.ultimateId]);
   p.equippedUltimate = skin.ultimateId;
   saveProfile(p);
+  notifyServer({ kind: 'item', id });
   return { ok: true, profile: p };
 }
 
@@ -393,6 +583,7 @@ export function equipSkin(id: string): { ok: boolean; profile: ProfileData } {
   p.skin = id;
   p.equippedUltimate = ultimateForSkin(id);
   saveProfile(p);
+  notifyServer({ kind: 'item', id });
   return { ok: true, profile: p };
 }
 
@@ -412,6 +603,7 @@ export function buySkillTome(id: SkillId): { ok: boolean; profile: ProfileData }
   p.shopCurrency -= cost;
   p.skills[id] = 1;
   saveProfile(p);
+  notifyServer({ kind: 'item', id });
   return { ok: true, profile: p };
 }
 
@@ -431,6 +623,7 @@ export function upgradeArrowStat(id: ArrowStatId): {
   p.arrow[id] = lv + 1;
   const { newlyUnlocked } = evaluateAchievements(p);
   saveProfile(p);
+  notifyServer({ kind: 'upgrade', id });
   return { ok: true, profile: p, newlyUnlocked };
 }
 
@@ -455,6 +648,7 @@ export function upgradeSkill(id: SkillId): {
   if (!levelUp(getSkillDef(id), p.skills, p)) return { ok: false, profile: p, newlyUnlocked: [] };
   const { newlyUnlocked } = evaluateAchievements(p);
   saveProfile(p);
+  notifyServer({ kind: 'upgrade', id });
   return { ok: true, profile: p, newlyUnlocked };
 }
 
@@ -467,6 +661,7 @@ export function upgradeUltimate(id: UltimateId): {
   if (!levelUp(getUltimateDef(id), p.ultimates, p)) return { ok: false, profile: p, newlyUnlocked: [] };
   const { newlyUnlocked } = evaluateAchievements(p);
   saveProfile(p);
+  notifyServer({ kind: 'upgrade', id });
   return { ok: true, profile: p, newlyUnlocked };
 }
 
@@ -481,6 +676,7 @@ export function toggleEquipSkill(id: SkillId): ProfileData {
     p.equippedSkills = [...p.equippedSkills, id];
   }
   saveProfile(p);
+  notifyServer({ kind: 'equip', id });
   return p;
 }
 
@@ -490,6 +686,7 @@ export function equipUltimate(id: UltimateId): ProfileData {
   if (!(p.ultimates[id] > 0)) return p;
   p.equippedUltimate = id;
   saveProfile(p);
+  notifyServer({ kind: 'equip', id });
   return p;
 }
 

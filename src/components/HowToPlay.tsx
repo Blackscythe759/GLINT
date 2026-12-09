@@ -226,6 +226,17 @@ export function HowToPlay({
           )}
         </div>
 
+        <div className="guide-legend">
+          <div>
+            <b>SERVER VERIFIED</b>
+            <span>Rewards and unlocks are calculated by the server. The save on this device is only a display cache.</span>
+          </div>
+          <div>
+            <b>SAVE FLAGS</b>
+            <span>Editing the browser save is detected: the cache resets and the server logs a flag. Three flags hide your leaderboard row and throttle writes.</span>
+          </div>
+        </div>
+
         {firstTime && (
           <div className="identity-box">
             {onSignInGoogle && (

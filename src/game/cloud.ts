@@ -59,6 +59,13 @@ function authUserOf(user: User | null | undefined): AuthUser | null {
 /** Current Supabase identity, or null when cloud sync is off/signed out. */
 export async function getAuthUser(): Promise<AuthUser | null> {
   if (!cloudEnabled) return null;
+  // A returning OAuth redirect must finish its code exchange before we report
+  // an identity, otherwise a stale persisted guest session wins the race and
+  // the Google sign-in looks like it silently did nothing.
+  if (hasOAuthReturn()) {
+    oauthReturnPromise ??= completeOAuthReturn();
+    await oauthReturnPromise;
+  }
   const { data } = await sb().auth.getSession();
   return authUserOf(data.session?.user);
 }
@@ -125,6 +132,38 @@ export async function signOutAccount(): Promise<void> {
 
 let client: SupabaseClient | null = null;
 let authPromise: Promise<void> | null = null;
+let oauthReturnPromise: Promise<{ ok: boolean; message?: string }> | null = null;
+
+// Snapshot any provider error BEFORE the auth client is created. auth-js
+// initialise() strips the OAuth params from the URL during its own init and,
+// for a PKCE flow this browser did not start, swallows the error silently —
+// the player then lands back as a guest with no explanation. Capturing the
+// params at module load lets completeOAuthReturn() report them regardless.
+interface OAuthReturnSnapshot {
+  error: string | null;
+  hasReturn: boolean;
+}
+let oauthSnapshot: OAuthReturnSnapshot | null = null;
+
+function snapshotOAuthReturn(): OAuthReturnSnapshot {
+  if (oauthSnapshot) return oauthSnapshot;
+  const empty: OAuthReturnSnapshot = { error: null, hasReturn: false };
+  if (typeof window === 'undefined') return (oauthSnapshot = empty);
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const error = params.get('error_description') || hash.get('error_description') || params.get('error') || hash.get('error');
+    oauthSnapshot = {
+      error: error ? error.replace(/\+/g, ' ') : null,
+      hasReturn: Boolean(params.get('code') || error || hash.get('access_token')),
+    };
+  } catch {
+    oauthSnapshot = empty;
+  }
+  return oauthSnapshot;
+}
+// Capture now, at module load, before anything creates the auth client.
+snapshotOAuthReturn();
 
 function sb(): SupabaseClient {
   if (!client) {
@@ -133,10 +172,67 @@ function sb(): SupabaseClient {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: true,
+        flowType: 'pkce',
       },
     });
   }
   return client;
+}
+
+/** True when the browser has just returned from an OAuth provider redirect. */
+function hasOAuthReturn(): boolean {
+  if (typeof window === 'undefined') return false;
+  const search = window.location.search || '';
+  const hash = window.location.hash || '';
+  return (
+    search.includes('code=') ||
+    search.includes('error') ||
+    hash.includes('access_token=') ||
+    hash.includes('error')
+  );
+}
+
+/**
+ * Completes the OAuth return before any anonymous guest sign-in is attempted.
+ * Supabase may land with ?code=... (PKCE). Exchanging it explicitly removes a
+ * boot race where ensureAuth() creates/reuses a guest session and the returned
+ * Google account never becomes the active UI identity. Also surfaces failures
+ * (including ?error=... from a cancelled/failed consent) instead of silently
+ * remaining signed in as a guest.
+ */
+export async function completeOAuthReturn(): Promise<{ ok: boolean; message?: string }> {
+  if (!cloudEnabled) return { ok: true };
+  const snap = snapshotOAuthReturn();
+  if (!snap.hasReturn && !hasOAuthReturn()) return { ok: true };
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const errorDescription = snap.error;
+    if (code) {
+      const { error } = await sb().auth.exchangeCodeForSession(code);
+      if (error) return { ok: false, message: error.message };
+      return { ok: true };
+    }
+    if (errorDescription) return { ok: false, message: errorDescription.replace(/\+/g, ' ') };
+    // No code and no error (e.g. an implicit hash fragment): nothing to exchange.
+    return { ok: true };
+  } catch {
+    return { ok: false, message: 'Google sign-in did not complete. Please try again.' };
+  } finally {
+    // Remove OAuth params from the URL so a reload does not re-exchange a
+    // single-use code (which would error) and so the address bar stays clean.
+    try {
+      const url = new globalThis.URL(window.location.href);
+      url.searchParams.delete('code');
+      url.searchParams.delete('error');
+      url.searchParams.delete('error_description');
+      url.searchParams.delete('error_code');
+      if (url.hash.includes('access_token=') || url.hash.includes('error')) url.hash = '';
+      window.history.replaceState({}, document.title, url.toString());
+    } catch {
+      /* history manipulation is best-effort */
+    }
+  }
 }
 
 /** Rejects a hung backend instead of leaving the menu stuck on "connecting". */
@@ -159,6 +255,12 @@ function timed<T>(p: PromiseLike<T>, ms = 9000): Promise<T> {
 /** Every device gets an anonymous Supabase identity; it owns only its own names. */
 async function ensureAuth(): Promise<void> {
   if (!cloudEnabled) throw new Error('NO_CLOUD');
+  // Never race a returning OAuth sign-in with a fresh anonymous guest: finish
+  // (or fail) the provider exchange first, then reuse whatever session exists.
+  if (hasOAuthReturn()) {
+    oauthReturnPromise ??= completeOAuthReturn();
+    await oauthReturnPromise;
+  }
   const { data } = await sb().auth.getSession();
   if (data.session) return;
   if (!authPromise) {
@@ -251,10 +353,25 @@ export async function startRun(floor: number): Promise<RunToken | null> {
   }
 }
 
-export interface ClearProof {
+export interface RunOutcome {
+  cleared: boolean;
+  flawless: boolean;
+  wasBoss: boolean;
+  wasMiniBoss: boolean;
+  kills: number;
+  motes: number;
+  slicedBullets: number;
+  bestChain: number;
+  maxMult: number;
+  score: number;
+  damageTaken: number;
+  bossDamage: number;
+}
+
+export interface RunProof {
   runToken: string;
   floor: number;
-  stats: { kills: number; score: number; damageTaken: number };
+  result: RunOutcome;
 }
 
 export async function fetchBoard(): Promise<CloudClear[]> {
@@ -286,25 +403,223 @@ export async function claimName(name: string): Promise<CloudResult> {
   return statusOf(data);
 }
 
-/** Raises the device's own row to the highest floor it has cleared. */
-export async function submitClear(
-  name: string,
-  floor: number,
-  proof: ClearProof,
-): Promise<CloudResult> {
-  if (!cloudEnabled) return 'ok';
+/** The authoritative server profile returned by get_profile / finish_run / purchases. */
+export interface ServerProfileState {
+  shards: number;
+  totalShardsEarned: number;
+  shopCurrency: number;
+  unlockedFloor: number;
+  clearedFloors: number[];
+  bestScore: number;
+  stats: Record<string, number>;
+  equippedSkills: string[];
+  equippedUltimate: string | null;
+  skin: string;
+  ownedSkins: string[];
+  achievements: string[];
+  walletUpdatedAt: number;
+}
+
+export interface RewardBreakdown {
+  clearShards: number;
+  firstClearShards: number;
+  flawlessShards: number;
+  bossBounty: number;
+  combatShards: number;
+  achievementShards: number;
+  total: number;
+}
+
+export interface ServerProfileResult {
+  status: CloudResult;
+  name: string;
+  profile: ServerProfileState | null;
+  upgrades: Record<string, number>;
+  cacheKey: string | null;
+  reward?: number;
+  achievementReward?: number;
+  firstClear?: boolean;
+  /** server-recorded save-edit count; 3+ hides the leaderboard row */
+  tamperFlag: number;
+  /** present on finish_run: the server's own payout calculation */
+  breakdown?: RewardBreakdown;
+}
+
+function num(v: unknown, fallback = 0): number {
+  return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+}
+
+function strList(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : [];
+}
+
+function parseServerProfile(raw: unknown): ServerProfileResult {
+  const payload = (Array.isArray(raw) ? raw[0] : raw) as Record<string, unknown> | null;
+  const status = payload?.status as string | undefined;
+  const mapped: CloudResult =
+    status === 'ok' || status === 'empty' || status === 'auth' || status === 'invalid' || status === 'rate'
+      ? status
+      : 'error';
+  const p = payload?.profile as Record<string, unknown> | null | undefined;
+  const profile: ServerProfileState | null = p
+    ? {
+        shards: num(p.shards),
+        totalShardsEarned: num(p.totalShardsEarned),
+        shopCurrency: num(p.shopCurrency),
+        unlockedFloor: num(p.unlockedFloor, 1),
+        clearedFloors: Array.isArray(p.clearedFloors)
+          ? p.clearedFloors.filter((f): f is number => typeof f === 'number')
+          : [],
+        bestScore: num(p.bestScore),
+        stats: p.stats && typeof p.stats === 'object' ? (p.stats as Record<string, number>) : {},
+        equippedSkills: strList(p.equippedSkills),
+        equippedUltimate: typeof p.equippedUltimate === 'string' ? p.equippedUltimate : null,
+        skin: typeof p.skin === 'string' ? p.skin : 'default',
+        ownedSkins: strList(p.ownedSkins),
+        achievements: strList(p.achievements),
+        walletUpdatedAt: num(p.walletUpdatedAt),
+      }
+    : null;
+  const upgrades =
+    payload?.upgrades && typeof payload.upgrades === 'object'
+      ? Object.fromEntries(
+          Object.entries(payload.upgrades as Record<string, unknown>).filter(
+            (entry): entry is [string, number] => typeof entry[1] === 'number',
+          ),
+        )
+      : {};
+  return {
+    status: mapped,
+    name: typeof payload?.name === 'string' ? payload.name : '',
+    profile,
+    upgrades,
+    cacheKey: typeof payload?.cacheKey === 'string' ? payload.cacheKey : null,
+    reward: typeof payload?.reward === 'number' ? payload.reward : undefined,
+    achievementReward:
+      typeof payload?.achievementReward === 'number' ? payload.achievementReward : undefined,
+    firstClear: typeof payload?.firstClear === 'boolean' ? payload.firstClear : undefined,
+    tamperFlag: num(payload?.tamperFlag),
+    breakdown: (() => {
+      const b = payload?.breakdown as Record<string, unknown> | undefined;
+      if (!b || typeof b !== 'object') return undefined;
+      return {
+        clearShards: num(b.clearShards),
+        firstClearShards: num(b.firstClearShards),
+        flawlessShards: num(b.flawlessShards),
+        bossBounty: num(b.bossBounty),
+        combatShards: num(b.combatShards),
+        achievementShards: num(b.achievementShards),
+        total: num(b.total),
+      };
+    })(),
+  };
+}
+
+/** Reads the server-owned wallet, unlocks and upgrades. */
+export async function getServerProfile(): Promise<ServerProfileResult> {
+  if (!cloudEnabled) return { status: 'empty', name: '', profile: null, upgrades: {}, cacheKey: null, tamperFlag: 0 };
   await timed(ensureAuth());
   const { data, error } = await timed(
-    sb().rpc('submit_clear', {
-      p_name: name,
-      p_floor: floor,
-      p_run_token: proof.runToken,
+    sb().rpc('get_profile', { p_device_secret: deviceSecret() }),
+  );
+  if (error) throw new Error(error.message);
+  return parseServerProfile(data);
+}
+
+/**
+ * Closes a server-timed run. The server validates the token, duration and stats
+ * and computes the reward itself; the client never sends a payout.
+ */
+export async function finishRun(token: string, result: RunOutcome): Promise<ServerProfileResult> {
+  if (!cloudEnabled) return { status: 'ok', name: '', profile: null, upgrades: {}, cacheKey: null, tamperFlag: 0 };
+  await timed(ensureAuth());
+  const { data, error } = await timed(
+    sb().rpc('finish_run', {
+      p_token: token,
+      p_result: result,
       p_device_secret: deviceSecret(),
-      p_stats: proof.stats,
     }),
   );
   if (error) throw new Error(error.message);
-  return statusOf(data);
+  return parseServerProfile(data);
+}
+
+/** Buys the next level of an arrow stat, skill or ultimate on the server wallet. */
+export async function buyUpgrade(itemId: string): Promise<ServerProfileResult> {
+  if (!cloudEnabled) return { status: 'ok', name: '', profile: null, upgrades: {}, cacheKey: null, tamperFlag: 0 };
+  await timed(ensureAuth());
+  const { data, error } = await timed(
+    sb().rpc('buy_upgrade', { p_item_id: itemId, p_device_secret: deviceSecret() }),
+  );
+  if (error) throw new Error(error.message);
+  return parseServerProfile(data);
+}
+
+/** Buys or equips a skin / skill tome. */
+export async function buyItem(itemId: string): Promise<ServerProfileResult> {
+  if (!cloudEnabled) return { status: 'ok', name: '', profile: null, upgrades: {}, cacheKey: null, tamperFlag: 0 };
+  await timed(ensureAuth());
+  const { data, error } = await timed(
+    sb().rpc('buy_item', { p_item_id: itemId, p_device_secret: deviceSecret() }),
+  );
+  if (error) throw new Error(error.message);
+  return parseServerProfile(data);
+}
+
+/** Equips or unequips a skill, ultimate or skin. */
+export async function equipItem(itemId: string): Promise<ServerProfileResult> {
+  if (!cloudEnabled) return { status: 'ok', name: '', profile: null, upgrades: {}, cacheKey: null, tamperFlag: 0 };
+  await timed(ensureAuth());
+  const { data, error } = await timed(
+    sb().rpc('equip', { p_item_id: itemId, p_device_secret: deviceSecret() }),
+  );
+  if (error) throw new Error(error.message);
+  return parseServerProfile(data);
+}
+
+export interface RunHistoryEntry {
+  floor: number;
+  cleared: boolean;
+  reward: number;
+  at: number;
+}
+
+/** Read-only summary of this account's validated runs (newest first). */
+export async function getRunHistory(limit = 10): Promise<{ status: CloudResult; runs: RunHistoryEntry[] }> {
+  if (!cloudEnabled) return { status: 'empty', runs: [] };
+  await timed(ensureAuth());
+  const { data, error } = await timed(
+    sb().rpc('get_run_history', { p_limit: limit }),
+  );
+  if (error) throw new Error(error.message);
+  const payload = (Array.isArray(data) ? data[0] : data) as { status?: string; runs?: unknown } | null;
+  const status: CloudResult =
+    payload?.status === 'ok' || payload?.status === 'auth' ? payload.status : 'error';
+  const runs = Array.isArray(payload?.runs)
+    ? payload.runs
+        .map((row) => {
+          const r = row as Record<string, unknown>;
+          return {
+            floor: num(r.floor, 0),
+            cleared: r.cleared === true,
+            reward: num(r.reward),
+            at: num(r.at),
+          };
+        })
+        .filter((r) => r.floor >= 1 && r.floor <= 200)
+    : [];
+  return { status, runs };
+}
+
+/** Reports a failed local-cache check so the server can hide and rate-limit it. */
+export async function flagTamper(reason: string): Promise<void> {
+  if (!cloudEnabled) return;
+  try {
+    await timed(ensureAuth());
+    await timed(sb().rpc('flag_tamper', { p_reason: reason }));
+  } catch {
+    /* best effort */
+  }
 }
 
 export interface LinkCodeResult {
@@ -358,17 +673,6 @@ export async function claimViaCode(code: string): Promise<ClaimCodeResult> {
   if (status === 'rate') return { ok: false, message: 'Too many attempts. Try again later.' };
   if (status === 'auth') return { ok: false, message: 'Shared sign-in is unavailable.' };
   return { ok: false, message: 'Could not claim that code.' };
-}
-
-/** Pushes the owning device's cloud save. */
-export async function pushSave(name: string, save: unknown): Promise<CloudResult> {
-  if (!cloudEnabled) return 'ok';
-  await timed(ensureAuth());
-  const { data, error } = await timed(
-    sb().rpc('push_save', { p_name: name, p_save: save, p_device_secret: deviceSecret() }),
-  );
-  if (error) throw new Error(error.message);
-  return statusOf(data);
 }
 
 /** Pulls the signed-in account's save without needing the claimed name. */

@@ -102,6 +102,19 @@ function useCountUp(target: number, ms = 750): number {
 }
 
 /** Merges the device cache with the shared board, keeping the best floor per name. */
+function timeAgo(at: number): string {
+  if (!at || !Number.isFinite(at)) return '';
+  const seconds = Math.max(0, Math.floor((Date.now() - at) / 1000));
+  if (seconds < 60) return 'JUST NOW';
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}M AGO`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}H AGO`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}D AGO`;
+  return new Date(at).toLocaleDateString();
+}
+
 function mergeClearLists(base: ClearEntry[], extra: ClearEntry[]): ClearEntry[] {
   const byName = new Map<string, ClearEntry>();
   for (const entry of [...base, ...extra]) {
@@ -626,6 +639,7 @@ function FloorClearScreen({
   profile,
   newHighScore,
   highScoreBonus,
+  serverReward,
   onNextFloor,
   onOpenArmory,
   onReplay,
@@ -636,6 +650,7 @@ function FloorClearScreen({
   profile: ProfileData;
   newHighScore?: boolean;
   highScoreBonus?: number;
+  serverReward?: cloud.RewardBreakdown;
   onNextFloor: () => void;
   onOpenArmory: (tab: ArmoryTab) => void;
   onReplay: () => void;
@@ -643,11 +658,17 @@ function FloorClearScreen({
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   useEffect(() => { panelRef.current?.focus({ preventScroll: true }); }, [result.wave]);
-  const shownShards = useCountUp(report.totalShardsGained, 650);
+  const shownShards = useCountUp(serverReward?.total ?? report.totalShardsGained, 650);
   const nextF = Math.min(MAX_FLOOR, result.wave + 1);
   const nextTag = nextF % 10 === 0 ? ' · LEVEL BOSS' : nextF % 5 === 0 ? ' · MINI-BOSS' : '';
   const affordable = countAffordableActions(profile);
-  const b = report.breakdown;
+  const b = {
+    clearShards: serverReward?.clearShards ?? report.breakdown.clearShards,
+    firstClearShards: serverReward?.firstClearShards ?? report.breakdown.firstClearShards,
+    flawlessShards: serverReward?.flawlessShards ?? report.breakdown.flawlessShards,
+    bossBounty: serverReward?.bossBounty ?? report.breakdown.bossBounty,
+    combatShards: serverReward?.combatShards ?? report.breakdown.combatShards,
+  };
   const isBoss = !!result.bossName;
   const bossColor = result.bossColor ?? '#fbbf24';
 
@@ -673,7 +694,7 @@ function FloorClearScreen({
         {newHighScore && (
           <div className="guide-tip">
             <b>NEW HIGH SCORE</b>
-            You beat your previous best score! Bonus shards awarded.
+            You beat your previous best score!
           </div>
         )}
 
@@ -690,6 +711,7 @@ function FloorClearScreen({
           <div className="reward-total">
             <span>REWARDS EARNED</span>
             <b>+✦ {fmt(shownShards)}</b>
+            {serverReward && <em className="server-verified">SERVER VERIFIED</em>}
           </div>
           <div className="reward-lines">
             <div>
@@ -784,6 +806,7 @@ function GameOverScreen({
   touch,
   newHighScore,
   highScoreBonus,
+  serverReward,
   onRestart,
   onOpenArmory,
   onMenu,
@@ -797,6 +820,7 @@ function GameOverScreen({
   touch: boolean;
   newHighScore?: boolean;
   highScoreBonus?: number;
+  serverReward?: cloud.RewardBreakdown;
   onRestart: () => void;
   onOpenArmory: (tab: ArmoryTab) => void;
   onMenu: () => void;
@@ -806,6 +830,7 @@ function GameOverScreen({
   const shown = useCountUp(result.score);
   const myClear = clears.find((e) => e.id === store.nameKey(playerName));
   const affordable = countAffordableActions(profile);
+  const salvaged = serverReward?.total ?? report?.totalShardsGained ?? 0;
   const title = result.victory ? 'TOWER CONQUERED!' : `DEFEATED ON FLOOR ${result.wave}`;
 
   return (
@@ -823,9 +848,32 @@ function GameOverScreen({
                 : 'NO FLOORS CLEARED YET'}
         </div>
 
-        {report && report.totalShardsGained > 0 && (
+        {salvaged > 0 && (
           <div className="over-shards">
-            SALVAGED <b>+{fmt(report.totalShardsGained)} ✦</b> · WALLET <b>✦ {fmt(profile.shards)}</b>
+            SALVAGED <b>+{fmt(salvaged)} ✦</b> · WALLET <b>✦ {fmt(profile.shards)}</b>
+            {serverReward && <em className="server-verified">SERVER VERIFIED</em>}
+          </div>
+        )}
+        {serverReward && (
+          <div className="reward-lines over-breakdown">
+            {serverReward.clearShards > 0 && (
+              <div><span>Floor {result.wave} Clear</span><b>+{serverReward.clearShards} ✦</b></div>
+            )}
+            {serverReward.bossBounty > 0 && (
+              <div className="hi"><span>Boss Bounty</span><b>+{serverReward.bossBounty} ✦</b></div>
+            )}
+            {serverReward.firstClearShards > 0 && (
+              <div className="hi"><span>Clear Bonus</span><b>+{serverReward.firstClearShards} ✦</b></div>
+            )}
+            {serverReward.flawlessShards > 0 && (
+              <div className="hi"><span>Flawless</span><b>+{serverReward.flawlessShards} ✦</b></div>
+            )}
+            {serverReward.combatShards > 0 && (
+              <div><span>Combat Bounty</span><b>+{serverReward.combatShards} ✦</b></div>
+            )}
+            {serverReward.achievementShards > 0 && (
+              <div className="hi"><span>Achievements</span><b>+{serverReward.achievementShards} ✦</b></div>
+            )}
           </div>
         )}
         {(highScoreBonus ?? 0) > 0 && (
@@ -915,12 +963,19 @@ export default function App() {
     const seen = store.loadSettings().onboarded;
     return { open: !seen, first: !seen };
   });
-  const [clearState, setClearState] = useState<{ result: FloorResult; report: FloorOutcomeReport; newHighScore?: boolean; highScoreBonus?: number } | null>(null);
+  const [clearState, setClearState] = useState<{
+    result: FloorResult;
+    report: FloorOutcomeReport;
+    newHighScore?: boolean;
+    highScoreBonus?: number;
+    serverReward?: cloud.RewardBreakdown;
+  } | null>(null);
   const [overState, setOverState] = useState<{
     result: FloorResult;
     report: FloorOutcomeReport | null;
     newHighScore?: boolean;
     highScoreBonus?: number;
+    serverReward?: cloud.RewardBreakdown;
   } | null>(null);
   const bestScoreRef = useRef<number>(store.loadSettings().bestScore);
   const [cloudState, setCloudState] = useState<cloud.CloudState>(cloud.cloudEnabled ? 'connecting' : 'local');
@@ -930,19 +985,45 @@ export default function App() {
   const [authMsg, setAuthMsg] = useState<string | null>(null);
   const lastAuthId = useRef<string | null>(null);
   const [syncNote, setSyncNote] = useState<string | null>(null);
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [tamperFlag, setTamperFlag] = useState(0);
+  const [runHistory, setRunHistory] = useState<cloud.RunHistoryEntry[]>([]);
+  const [runHistoryTick, setRunHistoryTick] = useState(0);
   const [linkCode, setLinkCode] = useState<string | null>(null);
   const [linkExpiry, setLinkExpiry] = useState<number>(0);
   const [linkInput, setLinkInput] = useState('');
   const [linkBusy, setLinkBusy] = useState(false);
   const [linkMsg, setLinkMsg] = useState<string | null>(null);
   const refreshInFlight = useRef(false);
-  const pushTimer = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // remember the selected floor across visits
   useEffect(() => {
     bestScoreRef.current = bestScore;
   }, [bestScore]);
+
+  // Refresh the validated run list whenever the account panel opens.
+  useEffect(() => {
+    if (!accountOpen || !cloud.cloudEnabled) return;
+    let active = true;
+    void cloud
+      .getRunHistory(8)
+      .then((res) => {
+        if (active && res.status === 'ok') setRunHistory(res.runs);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [accountOpen, runHistoryTick]);
+
+  // A tampered cache is reset silently in storage; show it for a few seconds so
+  // the player understands why their shards/levels changed.
+  useEffect(() => {
+    if (!saveNotice) return;
+    const id = window.setTimeout(() => setSaveNotice(null), 8000);
+    return () => window.clearTimeout(id);
+  }, [saveNotice]);
 
   useEffect(() => {
     store.saveSettings({ ...store.loadSettings(), selectedFloor: startFloor });
@@ -955,43 +1036,52 @@ export default function App() {
     [],
   );
 
-  /** Applies a pulled cloud save to local storage and React state. */
-  const applyCloudSave = useCallback((save: unknown, ownedBoardFloor = 0) => {
-    store.applySave(save as store.CloudSave | null);
-    const recovered = store.restoreFromOwnedBoard(ownedBoardFloor).recovered;
+  /** Replaces the local cache and React state with the server's profile. */
+  const applyServerPayload = useCallback((res: cloud.ServerProfileResult) => {
+    if (res.status !== 'ok' || !res.profile) return false;
+    const p = store.applyServerProfile({
+      profile: res.profile,
+      upgrades: res.upgrades,
+      cacheKey: res.cacheKey,
+    });
     const s = store.loadSettings();
-    const p = store.loadProfile();
     setBestScore(s.bestScore);
+    setTamperFlag(typeof res.tamperFlag === 'number' ? res.tamperFlag : 0);
     setProfile(p);
-    setStartFloor(Math.max(1, Math.min(p.unlockedFloor, s.selectedFloor || 1)));
+    setStartFloor((prev) => Math.max(1, Math.min(p.unlockedFloor, prev || s.selectedFloor || 1)));
     gameRef.current?.syncProfile(p);
     if (gameRef.current) gameRef.current.best = s.bestScore;
-    if (recovered) setSyncNote(`PROGRESS RESTORED · floor ${ownedBoardFloor} and earned boss skills.`);
-    return recovered;
-  }, []);
-
-  /** Pushes the current progress to the shared board (owner only). */
-  const pushSaveNow = useCallback(async (name: string) => {
-    if (!cloud.cloudEnabled || !name) return;
-    try {
-      const status = await cloud.pushSave(name, store.snapshotSave());
-      if (status === 'ok') {
-        setCloudState('online');
-      } else if (status === 'taken') {
-        setSyncNote('NAME TAKEN · choose a different name in HIGH SCORES.');
+    if (res.name) {
+      const clean = store.cleanName(res.name);
+      if (clean) {
+        playerNameRef.current = clean;
+        setPlayerName(clean);
+        store.saveSettings({ ...store.loadSettings(), name: clean, named: true });
       }
-    } catch {
-      /* best-effort */
     }
+    return true;
   }, []);
 
-  const schedulePushSave = useCallback((name: string) => {
-    if (pushTimer.current) window.clearTimeout(pushTimer.current);
-    pushTimer.current = window.setTimeout(() => {
-      pushTimer.current = null;
-      void pushSaveNow(name);
-    }, 1500);
-  }, [pushSaveNow]);
+  /** Pulls the authoritative profile. Used on load and after every server write. */
+  const refreshServerProfile = useCallback(async (): Promise<boolean> => {
+    if (!cloud.cloudEnabled) return false;
+    try {
+      const res = await cloud.getServerProfile();
+      if (res.status === 'ok' && applyServerPayload(res)) {
+        setCloudState('online');
+        return true;
+      }
+      if (res.status === 'auth') setCloudState('offline');
+    } catch {
+      setCloudState('offline');
+    }
+    return false;
+  }, [applyServerPayload]);
+
+  /** Kept under the old name so every save point refetches the server truth. */
+  const pushSaveNow = useCallback(async () => {
+    await refreshServerProfile();
+  }, [refreshServerProfile]);
 
   /** Persists the learned play profile and applies it to the live game. */
   const applyAnalysis = useCallback((next: adaptive.PlayAnalysis) => {
@@ -1044,11 +1134,11 @@ export default function App() {
   }, [applyAnalysis]);
 
   const handleProfileChange = useCallback((next: ProfileData) => {
+    // Optimistic UI only. The server action bridge reconciles this with the
+    // authoritative profile a moment later.
     setProfile(next);
     gameRef.current?.syncProfile(next);
-    const name = playerNameRef.current;
-    if (name) schedulePushSave(name);
-  }, [schedulePushSave]);
+  }, []);
 
   const openArmory = useCallback((tab: ArmoryTab) => {
     audio.unlock();
@@ -1136,29 +1226,13 @@ export default function App() {
     void refreshBoard();
   }, [refreshBoard]);
 
-  /** Pulls the signed-in account's save, even before a name is claimed. */
+  /** Loads the signed-in account's server profile, even before a name is claimed. */
   const restoreAccountSave = useCallback(async () => {
-    try {
-      const pulled = await cloud.pullMySave();
-      if (pulled.status !== 'ok') return;
-      const recovered = applyCloudSave(pulled.save, pulled.floor);
-      if (pulled.name) {
-        const clean = store.cleanName(pulled.name);
-        playerNameRef.current = clean;
-        setPlayerName(clean);
-        store.saveSettings({ ...store.loadSettings(), name: clean, named: true });
-        if (pulled.floor > 0) {
-          const rec = store.recordClear(clean, pulled.floor);
-          if (rec.entry) setClears((prev) => mergeClearLists(prev, [rec.entry as ClearEntry]));
-        }
-      }
-      setCloudState('online');
-      if (recovered && pulled.name) void pushSaveNow(pulled.name);
-      if (!recovered) setSyncNote('GOOGLE ACCOUNT CONNECTED · progress synced.');
-    } catch {
-      /* offline; local progress is still safe */
-    }
-  }, [applyCloudSave, pushSaveNow]);
+    const ok = await refreshServerProfile();
+    if (!ok) return;
+    setCloudState('online');
+    setSyncNote('ACCOUNT CONNECTED · server profile loaded.');
+  }, [refreshServerProfile]);
 
   useEffect(() => {
     if (!cloud.cloudEnabled) return;
@@ -1239,8 +1313,7 @@ export default function App() {
     setAuthMsg(null);
     try {
       await restoreAccountSave();
-      const name = playerNameRef.current;
-      if (name) await pushSaveNow(name);
+      await pushSaveNow();
       setAuthMsg('Progress synced to your Google account.');
     } catch {
       setAuthMsg('Could not reach cloud save. Try again.');
@@ -1249,42 +1322,57 @@ export default function App() {
     }
   }, [authBusy, restoreAccountSave, pushSaveNow]);
 
-  // Pull cloud save for the claimed name (cross-device progress sync).
+  // Boot: finish a returning Google OAuth exchange first, verify the signed
+  // local cache, then replace it with server truth. A console edit fails the
+  // signature, is reset, and is reported server-side.
   useEffect(() => {
-    if (!cloud.cloudEnabled || !playerName) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const pulled = await cloud.pullSave(playerName);
-        if (cancelled) return;
-        if (pulled.status === 'ok') {
-          const recovered = applyCloudSave(pulled.save, pulled.floor);
-          if (recovered) void pushSaveNow(playerName);
-          setCloudState('online');
-          // Keep the shared board in sync with the best known floor.
-          const cloudFloor = typeof pulled.floor === 'number' ? pulled.floor : 0;
-          const localBestFloor = Math.max(
-            store.loadSettings().bestFloor || 0,
-            store.loadProfile().clearedFloors.length
-              ? Math.max(...store.loadProfile().clearedFloors)
-              : 0,
-            store.loadClears().find((e) => e.id === store.nameKey(playerName))?.floor ?? 0,
-          );
-          const targetFloor = Math.max(cloudFloor, localBestFloor);
-          if (targetFloor > 0) {
-            const rec = store.recordClear(playerName, targetFloor);
-            if (rec.entry) setClears((prev) => mergeClearLists(prev, [rec.entry as ClearEntry]));
-            void syncClear(playerName, targetFloor);
-          }
-        }
-      } catch {
-        /* offline */
+    if (!cloud.cloudEnabled) return;
+    void (async () => {
+      const oauth = await cloud.completeOAuthReturn();
+      if (!oauth.ok) {
+        setAuthMsg(oauth.message ?? 'Google sign-in did not complete. Please try again.');
+        setAccountOpen(true);
       }
+      const ok = await store.verifyServerCache();
+      if (!ok) {
+        setSaveNotice('SAVE INVALID · local edits were discarded and your server profile was reloaded.');
+        setSyncNote('SAVE INVALID · the local cache was edited and has been reset.');
+        await cloud.flagTamper('local profile signature mismatch');
+      }
+      await refreshServerProfile();
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [playerName, applyCloudSave, pushSaveNow]);
+  }, [refreshServerProfile]);
+
+  // Every local purchase/equip is mirrored to the server, which re-checks the
+  // cost. Its profile replaces the optimistic local copy.
+  useEffect(() => {
+    if (!cloud.cloudEnabled) {
+      store.setServerActionHandler(null);
+      return;
+    }
+    store.setServerActionHandler((action) => {
+      void (async () => {
+        try {
+          const res =
+            action.kind === 'equip'
+              ? await cloud.equipItem(action.id)
+              : action.kind === 'item'
+                ? await cloud.buyItem(action.id)
+                : await cloud.buyUpgrade(action.id);
+          if (res.status === 'ok') {
+            applyServerPayload(res);
+            setCloudState('online');
+          } else if (res.status === 'invalid' || res.status === 'rate') {
+            await refreshServerProfile();
+            setSyncNote('SERVER REJECTED THAT CHANGE · your wallet is unchanged.');
+          }
+        } catch {
+          /* offline practice: local cache is not authoritative */
+        }
+      })();
+    });
+    return () => store.setServerActionHandler(null);
+  }, [applyServerPayload, refreshServerProfile]);
 
   useEffect(() => {
     if (!showScores || !cloud.cloudEnabled) return;
@@ -1313,32 +1401,40 @@ export default function App() {
     });
   }, []);
 
-  const syncClear = useCallback(async (name: string, floor: number, proof?: cloud.ClearProof) => {
-    if (!cloud.cloudEnabled || !proof || proof.floor !== floor) return;
+  /** Submits the finished run. The server validates it and computes the payout. */
+  const submitRun = useCallback(async (proof: cloud.RunProof) => {
+    if (!cloud.cloudEnabled) return;
     try {
-      const status = await cloud.submitClear(name, floor, proof);
+      const res = await cloud.finishRun(proof.runToken, proof.result);
       if (runTokenRef.current?.token === proof.runToken) runTokenRef.current = null;
-      if (status === 'ok') {
+      if (res.status === 'ok') {
+        applyServerPayload(res);
+        if (res.breakdown) {
+          const serverReward = res.breakdown;
+          setClearState((prev) =>
+            prev && prev.result.wave === proof.floor ? { ...prev, serverReward } : prev,
+          );
+          setOverState((prev) =>
+            prev && prev.result.wave === proof.floor ? { ...prev, serverReward } : prev,
+          );
+        }
+        // Keep an open account panel current after a submitted run.
+        setRunHistoryTick((n) => n + 1);
         setCloudState('online');
         setSyncNote(null);
         void refreshBoard();
-      } else if (status === 'taken') {
-        setSyncNote('NAME TAKEN · choose a different name in HIGH SCORES.');
-      } else if (status === 'full') {
-        setSyncNote('SHARED BOARD FULL · 1,000 names are already claimed.');
-      } else if (status === 'auth') {
+      } else if (res.status === 'invalid' || res.status === 'rate') {
+        await refreshServerProfile();
+        setSyncNote('RUN NOT ACCEPTED · the server profile is unchanged.');
+      } else if (res.status === 'auth') {
         setCloudState('offline');
-        setSyncNote('SHARED SIGN-IN IS OFF · your clear is saved on this device.');
-      } else if (status === 'rate') {
-        setSyncNote('SLOW DOWN · the server is rate-limiting clears. Your clear is saved locally.');
-      } else {
-        setSyncNote('SHARED BOARD ERROR · your clear is saved on this device.');
+        setSyncNote('SIGN-IN REQUIRED · this run was offline practice only.');
       }
     } catch {
       setCloudState('offline');
-      setSyncNote('OFFLINE · your clear is saved on this device.');
+      setSyncNote('OFFLINE · this run was offline practice only.');
     }
-  }, []);
+  }, [applyServerPayload, refreshServerProfile]);
 
   /** Claims the name on the shared board (when configured) and saves it locally. */
   const savePlayerName = useCallback(async (raw: string): Promise<SaveNameResult> => {
@@ -1362,33 +1458,9 @@ export default function App() {
         }
         if (status === 'ok') {
           setCloudState('online');
-          // Pull any cloud save already stored for this name (cross-device).
-          let cloudFloor = 0;
-          try {
-            const pulled = await cloud.pullSave(clean);
-            if (pulled.status === 'ok') {
-              applyCloudSave(pulled.save, pulled.floor);
-              if (typeof pulled.floor === 'number') cloudFloor = pulled.floor;
-            }
-          } catch {
-            /* ignore */
-          }
-          // Backfill the shared board with the best floor this device already
-          // cleared (possibly before the name was set) so it is not lost.
-          const localBestFloor = Math.max(
-            store.loadSettings().bestFloor || 0,
-            store.loadProfile().clearedFloors.length
-              ? Math.max(...store.loadProfile().clearedFloors)
-              : 0,
-            store.loadClears().find((e) => e.id === store.nameKey(clean))?.floor ?? 0,
-          );
-          const targetFloor = Math.max(localBestFloor, cloudFloor);
-          if (targetFloor > 0) {
-            const rec = store.recordClear(clean, targetFloor);
-            if (rec.entry) setClears((prev) => mergeClearLists(prev, [rec.entry as ClearEntry]));
-            void syncClear(clean, targetFloor);
-          }
-          void pushSaveNow(clean);
+          // The server profile is authoritative. Offline local floors are never
+          // bulk-published just because a name was claimed.
+          await refreshServerProfile();
         } else if (status === 'auth') {
           setCloudState('offline');
           warning = 'Shared sign-in is unavailable; this name is saved on this device only.';
@@ -1408,7 +1480,7 @@ export default function App() {
     if (mine) setClears((prev) => mergeClearLists(prev, [mine]));
     setSyncNote(warning);
     return warning ? { ok: true, warning: true, message: warning } : { ok: true };
-  }, []);
+  }, [refreshServerProfile]);
 
   /** Bank an abandoned attempt exactly once: kills, motes, Shards and the best score. */
   const commitRunSnapshot = useCallback(() => {
@@ -1435,13 +1507,28 @@ export default function App() {
     recordAnalysis(snap, report.profile);
     void pushAnalysisNow();
     g.best = nextBest;
-    const name = playerNameRef.current;
-    if (name) {
-      const mine = store.loadClears().find((e) => e.id === store.nameKey(name));
-      if (mine) void syncClear(name, mine.floor);
-      void pushSaveNow(name);
+    const token = runTokenRef.current;
+    if (token && token.floor === snap.wave) {
+      void submitRun({
+        runToken: token.token,
+        floor: snap.wave,
+        result: {
+          cleared: false,
+          flawless: false,
+          wasBoss: snap.wasBoss,
+          wasMiniBoss: snap.wasMiniBoss,
+          kills: snap.kills,
+          motes: snap.motes,
+          slicedBullets: snap.slicedBullets,
+          bestChain: snap.bestChain,
+          maxMult: snap.maxMult,
+          score: snap.score,
+          damageTaken: snap.damageTaken,
+          bossDamage: snap.bossDamage,
+        },
+      });
     }
-  }, [syncClear, pushSaveNow]);
+  }, [submitRun]);
 
   // boot the game once
   useEffect(() => {
@@ -1495,27 +1582,33 @@ export default function App() {
       const isNewHighScore = r.score > oldBest;
       setBestScore(nextBest);
       game.best = nextBest;
-      let highScoreBonus = 0;
-      if (isNewHighScore) {
-        highScoreBonus = Math.min(500, Math.max(30, Math.floor(r.score / 100)));
-        const p = report.profile;
-        p.shards += highScoreBonus;
-        p.totalShardsEarned += highScoreBonus;
-        store.saveProfile(p);
-        setProfile(p);
-        game.syncProfile(p);
-      }
+      // Rewards are server-computed; the client does not add currency here.
+      const highScoreBonus = 0;
       const name = playerNameRef.current;
       if (name) {
         const entry = store.recordClear(name, r.wave).entry;
-        if (entry) {
-          setClears((prev) => mergeClearLists(prev, [entry]));
-          const token = runTokenRef.current;
-          void syncClear(name, entry.floor, token && token.floor === entry.floor
-            ? { runToken: token.token, floor: entry.floor, stats: { kills: r.kills, score: r.score, damageTaken: r.damageTaken } }
-            : undefined);
-          void pushSaveNow(name);
-        }
+        if (entry) setClears((prev) => mergeClearLists(prev, [entry]));
+      }
+      const token = runTokenRef.current;
+      if (token && token.floor === r.wave) {
+        void submitRun({
+          runToken: token.token,
+          floor: r.wave,
+          result: {
+            cleared: true,
+            flawless: r.damageTaken === 0,
+            wasBoss: r.wasBoss,
+            wasMiniBoss: r.wasMiniBoss,
+            kills: r.kills,
+            motes: r.motes,
+            slicedBullets: r.slicedBullets,
+            bestChain: r.bestChain,
+            maxMult: r.maxMult,
+            score: r.score,
+            damageTaken: r.damageTaken,
+            bossDamage: r.bossDamage,
+          },
+        });
       }
       setClearState({ result: r, report, newHighScore: isNewHighScore, highScoreBonus });
     };
@@ -1542,33 +1635,33 @@ export default function App() {
       const isNewHighScore = r.score > oldBest;
       setBestScore(nextBest);
       game.best = nextBest;
-      let highScoreBonus = 0;
-      if (isNewHighScore) {
-        highScoreBonus = Math.min(500, Math.max(30, Math.floor(r.score / 100)));
-        const p = report.profile;
-        p.shards += highScoreBonus;
-        p.totalShardsEarned += highScoreBonus;
-        store.saveProfile(p);
-        setProfile(p);
-        game.syncProfile(p);
-      }
+      // Rewards are server-computed; the client does not add currency here.
+      const highScoreBonus = 0;
       const name = playerNameRef.current;
-      if (name) {
-        if (r.cleared) {
-          const entry = store.recordClear(name, r.wave).entry;
-          if (entry) {
-            setClears((prev) => mergeClearLists(prev, [entry]));
-            const token = runTokenRef.current;
-            void syncClear(name, entry.floor, token && token.floor === entry.floor
-              ? { runToken: token.token, floor: entry.floor, stats: { kills: r.kills, score: r.score, damageTaken: r.damageTaken } }
-              : undefined);
-          }
-        } else {
-          // Sync any offline clears this device has not published yet.
-          const mine = store.loadClears().find((e) => e.id === store.nameKey(name));
-          if (mine) void syncClear(name, mine.floor);
-        }
-        void pushSaveNow(name);
+      if (name && r.cleared) {
+        const entry = store.recordClear(name, r.wave).entry;
+        if (entry) setClears((prev) => mergeClearLists(prev, [entry]));
+      }
+      const token = runTokenRef.current;
+      if (token && token.floor === r.wave) {
+        void submitRun({
+          runToken: token.token,
+          floor: r.wave,
+          result: {
+            cleared: r.cleared,
+            flawless: r.cleared && r.damageTaken === 0,
+            wasBoss: r.wasBoss,
+            wasMiniBoss: r.wasMiniBoss,
+            kills: r.kills,
+            motes: r.motes,
+            slicedBullets: r.slicedBullets,
+            bestChain: r.bestChain,
+            maxMult: r.maxMult,
+            score: r.score,
+            damageTaken: r.damageTaken,
+            bossDamage: r.bossDamage,
+          },
+        });
       }
       setOverState({ result: r, report, newHighScore: isNewHighScore, highScoreBonus });
       if (r.victory) audio.record();
@@ -1604,7 +1697,7 @@ export default function App() {
       game.destroy();
       gameRef.current = null;
     };
-  }, []);
+  }, [submitRun, commitRunSnapshot]);
 
   // menu hotkeys
   useEffect(() => {
@@ -1696,7 +1789,7 @@ export default function App() {
     try {
       // Flush the latest progress before issuing the code so the other device
       // restores current state, not a stale snapshot.
-      await pushSaveNow(playerName);
+      await pushSaveNow();
       const res = await cloud.generateLinkCode(playerName);
       if (res.ok && res.code) {
         setLinkCode(res.code);
@@ -1730,19 +1823,7 @@ export default function App() {
       playerNameRef.current = clean;
       setPlayerName(clean);
       store.saveSettings({ ...store.loadSettings(), name: clean, named: true });
-      applyCloudSave(res.save, res.floor);
-      const targetFloor = Math.max(
-        typeof res.floor === 'number' ? res.floor : 0,
-        store.loadSettings().bestFloor || 0,
-        store.loadProfile().clearedFloors.length ? Math.max(...store.loadProfile().clearedFloors) : 0,
-        store.loadClears().find((e) => e.id === store.nameKey(clean))?.floor ?? 0,
-      );
-      if (targetFloor > 0) {
-        const rec = store.recordClear(clean, targetFloor);
-        if (rec.entry) setClears((prev) => mergeClearLists(prev, [rec.entry as ClearEntry]));
-        void syncClear(clean, targetFloor);
-      }
-      void pushSaveNow(clean);
+      await refreshServerProfile();
       void refreshBoard();
       setLinkInput('');
       setLinkCode(null);
@@ -1753,7 +1834,7 @@ export default function App() {
     } finally {
       setLinkBusy(false);
     }
-  }, [linkInput, applyCloudSave, pushSaveNow, refreshBoard]);
+  }, [linkInput, refreshServerProfile, refreshBoard]);
 
   const hudOn = screen === 'playing' || screen === 'paused' || screen === 'dying';
   const hasEquippedSkill = !!profile.equippedUltimate;
@@ -1763,6 +1844,11 @@ export default function App() {
     <div className="app" onContextMenu={(e) => e.preventDefault()}>
       <canvas ref={canvasRef} className="game-canvas" />
       <div className="vignette" />
+      {saveNotice && (
+        <div className="save-banner" role="status" aria-live="polite">
+          {saveNotice}
+        </div>
+      )}
 
       {/* in-game HUD: always mounted so the game loop writes to it directly */}
       <div className={`hud${hudOn ? ' on' : ''}`}>
@@ -2065,6 +2151,27 @@ export default function App() {
         <div className="overlay dim" onClick={() => setAccountOpen(false)}>
           <div className="panel narrow account-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Account">
             <h2 className="panel-title">ACCOUNT</h2>
+            {cloud.cloudEnabled && (
+              <p className={`tamper-state${tamperFlag > 0 ? ' flagged' : ''}`}>
+                {tamperFlag === 0
+                  ? 'SECURITY · 0/3 SAVE FLAGS · NO LOCAL EDITS LOGGED.'
+                  : tamperFlag < 3
+                    ? `SECURITY · ${tamperFlag}/3 SAVE FLAGS · LOCAL EDITS ARE RATE-LIMITED.`
+                    : `SECURITY · ${tamperFlag}/3 SAVE FLAGS · LEADERBOARD ROW HIDDEN AND WRITES THROTTLED.`}
+              </p>
+            )}
+            {cloud.cloudEnabled && tamperFlag >= 3 && (
+              <p className="tamper-detail">
+                Your leaderboard row is hidden and server writes are throttled to 3 per minute.
+                This happens after 3 detected save edits. Contact support if this was not you.
+              </p>
+            )}
+            {cloud.cloudEnabled && tamperFlag > 0 && (
+              <p className="tamper-review">
+                To request a review, contact support with your account ID:
+                <b>{authUser?.id ?? 'unknown'}</b>
+              </p>
+            )}
             {!cloud.cloudEnabled ? (
               <p className="keys">Cloud save is not configured for this build.</p>
             ) : authUser && !authUser.anonymous ? (
@@ -2094,7 +2201,7 @@ export default function App() {
                   Sign in with Google to keep your floors, shards, skills and skins on your account. Your guest progress is linked
                   automatically.
                 </p>
-                {authMsg && <p className="name-hint">{authMsg}</p>}
+                {authMsg && <p className="name-hint error">{authMsg}</p>}
                 <p className="keys">PLAY ANALYSIS · {adaptive.describeAnalysis(analysis)}</p>
                 <div className="btn-col">
                   <button className="btn primary big" disabled={authBusy} onClick={() => void handleConnectGoogle()}>
@@ -2106,6 +2213,21 @@ export default function App() {
                 </div>
                 <p className="keys">Guest progress stays on this device only.</p>
               </>
+            )}
+            {runHistory.length > 0 && (
+              <div className="run-history">
+                <span className="run-history-head">RECENT VALIDATED RUNS</span>
+                {runHistory.map((r, i) => (
+                  <div key={`${r.at}-${r.floor}-${i}`} className={`run-history-row${r.cleared ? ' clear' : ''}`}>
+                    <span>
+                      F{r.floor}
+                      {r.at > 0 && <i>{timeAgo(r.at)}</i>}
+                    </span>
+                    <b>{r.cleared ? 'CLEAR' : 'LOST'}</b>
+                    <em>+{fmt(r.reward)} ✦</em>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         </div>
@@ -2202,6 +2324,7 @@ export default function App() {
           profile={profile}
           newHighScore={clearState.newHighScore}
           highScoreBonus={clearState.highScoreBonus}
+          serverReward={clearState.serverReward}
           onNextFloor={advanceNextFloor}
           onOpenArmory={openArmory}
           onReplay={() => gameRef.current?.restart()}
@@ -2217,6 +2340,7 @@ export default function App() {
           clears={clears}
           newHighScore={overState.newHighScore}
           highScoreBonus={overState.highScoreBonus}
+          serverReward={overState.serverReward}
           playerName={playerName}
           syncNote={syncNote}
           touch={touch}
@@ -2271,8 +2395,7 @@ export default function App() {
               playerNameRef.current = clean;
               setPlayerName(clean);
               store.saveSettings({ ...store.loadSettings(), name: clean, named: true });
-              applyCloudSave(res.save, res.floor);
-              void pushSaveNow(clean);
+              await refreshServerProfile();
               void refreshBoard();
               setCloudState('online');
               return { ok: true };

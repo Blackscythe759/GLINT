@@ -245,7 +245,7 @@ function oauthExchangeMessage(error: { message?: string; code?: string } | null)
  * (including ?error=... from a cancelled/failed consent) instead of silently
  * remaining signed in as a guest.
  */
-export async function completeOAuthReturn(): Promise<{ ok: boolean; message?: string }> {
+export async function completeOAuthReturn(): Promise<{ ok: boolean; returned?: boolean; message?: string }> {
   if (!cloudEnabled) return { ok: true };
   // Single-flight: every caller (boot effect, auth listener, ensureAuth)
   // shares this one promise, so the single-use code is exchanged exactly once.
@@ -255,7 +255,7 @@ export async function completeOAuthReturn(): Promise<{ ok: boolean; message?: st
     try {
       if (snap.code) {
         const { error } = await sb().auth.exchangeCodeForSession(snap.code);
-        if (error) return { ok: false, message: oauthExchangeMessage(error) };
+        if (error) return { ok: false, returned: true, message: oauthExchangeMessage(error) };
         // The exchange saved a session; it must be the Google account, not a
         // leftover anonymous guest, or recovery silently did nothing.
         const { data } = await sb().auth.getSession();
@@ -263,25 +263,26 @@ export async function completeOAuthReturn(): Promise<{ ok: boolean; message?: st
         if (!user || user.is_anonymous) {
           return {
             ok: false,
+            returned: true,
             message: 'Google sign-in did not finish linking your account. Please tap CONTINUE WITH GOOGLE and try again.',
           };
         }
-        return { ok: true };
+        return { ok: true, returned: true };
       }
       if (snap.hashAccessToken && snap.hashRefreshToken) {
-        // Defensive: the server should return ?code= for our PKCE client, but
+        // Defensive: the server should return ?code= for our PKCS client, but
         // accept an implicit hash return if it ever happens.
         const { error } = await sb().auth.setSession({
           access_token: snap.hashAccessToken,
           refresh_token: snap.hashRefreshToken,
         });
-        if (error) return { ok: false, message: oauthExchangeMessage(error) };
-        return { ok: true };
+        if (error) return { ok: false, returned: true, message: oauthExchangeMessage(error) };
+        return { ok: true, returned: true };
       }
-      if (snap.error) return { ok: false, message: snap.error };
-      return { ok: true };
+      if (snap.error) return { ok: false, returned: true, message: snap.error };
+      return { ok: true, returned: true };
     } catch {
-      return { ok: false, message: 'Google sign-in did not complete. Please try again.' };
+      return { ok: false, returned: true, message: 'Google sign-in did not complete. Please try again.' };
     } finally {
     // Remove OAuth params from the URL so a reload does not re-exchange a
     // single-use code (which would error) and so the address bar stays clean.

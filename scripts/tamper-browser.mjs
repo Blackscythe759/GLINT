@@ -34,7 +34,27 @@ try {
   const before = await page.evaluate(() => JSON.parse(localStorage.getItem('glint.profile.v1')));
   console.log(`PASS  server profile cached (shards ${before.shards}, edge Lv ${before.arrow?.edge ?? 0})`);
 
-  const legend = await page.locator('.guide-legend').textContent().catch(() => null);
+  // The legend lives in the first-visit welcome guide on a fresh browser.
+  // Wait for it (it races the cache appearing), and require real visibility:
+  // a merely-mounted but hidden/off-screen legend is not a visible notice.
+  let legend = null;
+  try {
+    await page.waitForSelector('.guide-legend', { timeout: 15000 });
+    await page.waitForFunction(
+      () => {
+        const el = document.querySelector('.guide-legend');
+        if (!el) return false;
+        const r = el.getBoundingClientRect();
+        const s = getComputedStyle(el);
+        return r.width > 0 && r.height > 0 && s.display !== 'none' && s.visibility !== 'hidden';
+      },
+      null,
+      { timeout: 15000 },
+    );
+    legend = await page.locator('.guide-legend').textContent();
+  } catch {
+    legend = null;
+  }
   if (!legend || !/SERVER VERIFIED/.test(legend) || !/SAVE FLAGS/.test(legend)) {
     fail('how-to-play legend is visible', String(legend));
   } else {

@@ -1358,18 +1358,25 @@ export default function App() {
     if (!cloud.cloudEnabled) return;
     void (async () => {
       const oauth = await cloud.completeOAuthReturn();
-      if (oauth.ok) {
-        // A completed Google return must never leave the first-visit welcome
-        // guide covering the title/account state — dismiss it for good here.
-        store.saveSettings({ ...store.loadSettings(), onboarded: true });
-        setGuide({ open: false, first: false });
-      } else {
-        // Same visibility rule on failure: no guide overlay in front of the
-        // account panel that explains what happened and how to recover.
-        store.saveSettings({ ...store.loadSettings(), onboarded: true });
-        setGuide({ open: false, first: false });
-        setAuthMsg(oauth.message ?? 'Google sign-in did not complete. Please try again.');
-        setAccountOpen(true);
+      // completeOAuthReturn() resolves {ok:true} for a plain visit with no
+      // OAuth return at all — only act when there really was a returning
+      // redirect. The guide/onboarded flag must NOT be touched otherwise:
+      // doing so hid the first-visit welcome guide (and its SERVER VERIFIED /
+      // SAVE FLAGS legend) from every brand-new player.
+      if (oauth.returned) {
+        if (oauth.ok) {
+          // A completed Google return must never leave the first-visit welcome
+          // guide covering the title/account state — dismiss it for good here.
+          store.saveSettings({ ...store.loadSettings(), onboarded: true });
+          setGuide({ open: false, first: false });
+        } else {
+          // Same visibility rule on failure: no guide overlay in front of the
+          // account panel that explains what happened and how to recover.
+          store.saveSettings({ ...store.loadSettings(), onboarded: true });
+          setGuide({ open: false, first: false });
+          setAuthMsg(oauth.message ?? 'Google sign-in did not complete. Please try again.');
+          setAccountOpen(true);
+        }
       }
       const ok = await store.verifyServerCache();
       if (!ok) {

@@ -80,14 +80,9 @@ const DEFAULT_SETTINGS: Settings = {
   selectedFloor: 1,
 };
 
-/** Arcade-style display names: letters, numbers, spaces, and a few punctuation marks. */
+/** Shared-board names: 3–16 letters, digits or underscores, uppercased. */
 export function cleanName(raw: string): string {
-  return raw
-    .replace(/[^\p{L}\p{N} .'_\-]/gu, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 10)
-    .toUpperCase();
+  return raw.replace(/[^A-Za-z0-9_]/g, '').slice(0, 16).toUpperCase();
 }
 
 export function nameKey(name: string): string {
@@ -261,7 +256,7 @@ export function loadProfile(): ProfileData {
     const rawSkills = p.skills as Record<string, unknown> | undefined;
     if (rawSkills && typeof rawSkills === 'object') {
       for (const [id, v] of Object.entries(rawSkills)) {
-        const lv = levelOf(v);
+        const lv = levelOf(v, getSkillDef(id as SkillId)?.maxLevel ?? 10);
         if (isSkillId(id)) skills[id] = lv;
         else if (LEGACY_SKILL_COSTS[id]) refund += LEGACY_SKILL_COSTS[id].slice(0, lv).reduce((a, b) => a + b, 0);
       }
@@ -269,7 +264,7 @@ export function loadProfile(): ProfileData {
     const ultimates = { ...base.ultimates };
     const rawUltimates = p.ultimates as Record<string, unknown> | undefined;
     if (rawUltimates && typeof rawUltimates === 'object') {
-      for (const id of Object.keys(base.ultimates)) ultimates[id as UltimateId] = levelOf(rawUltimates[id]);
+      for (const id of Object.keys(base.ultimates)) ultimates[id as UltimateId] = levelOf(rawUltimates[id], 7);
     }
 
     // Loadout: carry over whatever is still valid, capped at three skills and one ultimate.
@@ -291,9 +286,10 @@ export function loadProfile(): ProfileData {
       equippedUltimate = wantedUlt;
     }
 
-    const skin = typeof p.skin === 'string' ? p.skin : base.skin;
+    const validSkins = new Set(SKINS.map((s) => s.id));
+    const skin = typeof p.skin === 'string' && validSkins.has(p.skin) ? p.skin : base.skin;
     const ownedSkins = Array.isArray(p.ownedSkins)
-      ? Array.from(new Set(p.ownedSkins.filter((s): s is string => typeof s === 'string')))
+      ? Array.from(new Set(p.ownedSkins.filter((s): s is string => typeof s === 'string' && validSkins.has(s))))
       : [...base.ownedSkins];
     if (!ownedSkins.includes(skin)) ownedSkins.push(skin);
     if (!ownedSkins.includes('default')) ownedSkins.unshift('default');
@@ -302,7 +298,9 @@ export function loadProfile(): ProfileData {
       if (ultimates[ult] <= 0) ultimates[ult] = 1;
     }
     if (!equippedUltimate) equippedUltimate = ultimateForSkin(skin);
-    const shopCurrency = typeof p.shopCurrency === 'number' && p.shopCurrency >= 0 ? Math.floor(p.shopCurrency) : 0;
+    const shopCurrency = typeof p.shopCurrency === 'number' && Number.isFinite(p.shopCurrency)
+      ? Math.min(100000, Math.max(0, Math.floor(p.shopCurrency)))
+      : 0;
 
     const clearedFloors = Array.isArray(p.clearedFloors)
       ? Array.from(
@@ -721,6 +719,13 @@ export function applySave(save: CloudSave | null | undefined): void {
   };
   const maxCleared = merged.clearedFloors.length ? Math.max(...merged.clearedFloors) : 0;
   merged.unlockedFloor = Math.max(merged.unlockedFloor, Math.min(MAX_FLOOR, maxCleared + 1));
+  // Local storage is untrusted: re-clamp every upgrade from either source.
+  for (const u of ARROW_UPGRADES) merged.arrow[u.id] = Math.max(0, Math.min(u.maxLevel, Math.floor(merged.arrow[u.id] || 0)));
+  for (const skill of SKILLS) merged.skills[skill.id as SkillId] = Math.max(0, Math.min(skill.maxLevel, Math.floor(merged.skills[skill.id as SkillId] || 0)));
+  for (const ult of ULTIMATES) merged.ultimates[ult.id as UltimateId] = Math.max(0, Math.min(ult.maxLevel, Math.floor(merged.ultimates[ult.id as UltimateId] || 0)));
+  merged.shopCurrency = Math.min(100000, Math.max(0, Math.floor(merged.shopCurrency || 0)));
+  merged.shards = Math.min(100000000, Math.max(0, Math.floor(merged.shards || 0)));
+  merged.totalShardsEarned = Math.min(100000000, Math.max(merged.shards, Math.floor(merged.totalShardsEarned || 0)));
   // Ensure skins and their ultimates are granted from merged boss progress.
   // Preserve purchases from either save. Boss milestones only make skins available.
   for (const skinId of merged.ownedSkins) {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { BOSS_ARENAS } from '../game/arenas';
-import { bossOutline, type BossEncounter } from '../game/bosses';
+import { BOSS_ENCOUNTERS, bossOutline, type BossEncounter } from '../game/bosses';
+import { MAX_FLOOR } from '../game/config';
 import {
   bossBountyFor,
   unlockForFloor,
@@ -84,13 +85,13 @@ export function BossBriefing({
             GLINT <small>/ ENCOUNTER INTEL</small>
           </span>
           <span className="briefing-floor">
-            FLOOR <b>{String(boss.floor).padStart(3, '0')}</b> / 100
+            FLOOR <b>{String(boss.floor).padStart(3, '0')}</b> / {MAX_FLOOR}
           </span>
         </header>
 
         <div className="briefing-layout">
           <div className="briefing-visual">
-            <span className="briefing-index">IDENTIFIED / {String(boss.ordinal).padStart(2, '0')} OF 20</span>
+            <span className="briefing-index">IDENTIFIED / {String(boss.ordinal).padStart(2, '0')} OF {BOSS_ENCOUNTERS.length}</span>
             <BossPortrait boss={boss} />
             <div className="briefing-vitals">
               <b>
@@ -107,7 +108,7 @@ export function BossBriefing({
 
           <div className="briefing-intel">
             <span className="briefing-kicker">
-              {boss.floor === 100 ? 'FINAL LEVEL BOSS' : boss.kind === 'boss' ? 'LEVEL BOSS' : 'MINI-BOSS'} / {boss.sub}
+              {boss.floor === MAX_FLOOR ? 'FINAL LEVEL BOSS' : boss.kind === 'boss' ? 'LEVEL BOSS' : 'MINI-BOSS'} / {boss.sub}
             </span>
             <h1 id="briefing-title">{boss.name}</h1>
             <p className="briefing-description">{boss.description}</p>

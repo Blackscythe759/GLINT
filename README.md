@@ -1,6 +1,6 @@
 # GLINT
 
-A single-file web game built with React + Vite + Tailwind, backed by Supabase for the shared floor-clears leaderboard.
+A 200-floor arcade game built with React + Vite + Tailwind, backed by Supabase for the shared floor-clears leaderboard.
 
 ## Run locally
 
@@ -22,7 +22,9 @@ VITE_SUPABASE_URL=https://your-project.supabase.co
 VITE_SUPABASE_ANON_KEY=your-publishable-anon-key
 ```
 
-Without these, the game still works in offline/local-board mode.
+Without these, the game still works in offline/local-board mode. For local
+development, prefer a separate test project via `VITE_SUPABASE_URL_DEV` and
+`VITE_SUPABASE_ANON_KEY_DEV` so dev tools never touch live data.
 
 ## Build
 
@@ -30,7 +32,15 @@ Without these, the game still works in offline/local-board mode.
 npm run build
 ```
 
-Output is a single file at `dist/index.html` (via `vite-plugin-singlefile`).
+Output is `dist/` with a hashed external JS bundle, so browsers can cache the
+app shell. Cloudflare Pages applies `public/_headers` (CSP, HSTS, frame denial)
+and serves `public/manifest.webmanifest` for installation.
+
+## Security
+
+Read `SECURITY.md` before deploying. Database hardening lives in
+`supabase/migrations/`; run the files in numeric order. The live security smoke
+tests are in `scripts/security.ts`.
 
 ## Deploy (Vercel)
 
@@ -42,7 +52,11 @@ Output is a single file at `dist/index.html` (via `vite-plugin-singlefile`).
 
 ## Supabase setup
 
-Run `supabase/schema.sql` in your project's SQL Editor to create the `leaderboard` and `play_analyses` tables, RLS policies, and their RPCs. Re-run it on an existing project to add the play analysis RPCs. Enable Anonymous Sign-Ins under Authentication → Providers.
+Run the numbered files in `supabase/migrations/` in order (or paste
+`supabase/schema.sql` for a brand-new project, then the migrations). They create
+the `leaderboard`, `play_analyses`, `run_tokens` and `rate_limits` tables, RLS,
+the hardened RPCs, and remove the fake `NOOB` row. Enable Anonymous Sign-Ins
+under Authentication → Providers.
 
 The owner-only `play_analyses` row stores attempt counts, clear rate, damage, boss pressure, movement, dash and skill habits, play style, and the derived threat level. The owner-only save also stores earned cores, shop purchases, upgrades, and aggregate combat stats. Without Supabase, all of these remain in local storage.
 

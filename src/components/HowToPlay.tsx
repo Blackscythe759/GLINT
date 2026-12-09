@@ -66,8 +66,8 @@ export function HowToPlay({
       return;
     }
     if (linkMode) {
-      const code = linkCode.trim();
-      if (!/^[0-9]{6}$/.test(code) || linking || !onLinkCode) return;
+      const code = linkCode.trim().toUpperCase();
+      if (!/^[A-F0-9]{16}$/.test(code) || linking || !onLinkCode) return;
       setLinking(true);
       setLinkError(null);
       const res = await onLinkCode(code);
@@ -261,8 +261,8 @@ export function HowToPlay({
                   id="identity-name"
                   className="name-input"
                   value={draftName}
-                  maxLength={10}
-                  placeholder="ENTER NAME"
+                  maxLength={16}
+                  placeholder="3–16 LETTERS / NUMBERS / _"
                   spellCheck={false}
                   autoComplete="off"
                   autoCorrect="off"
@@ -292,13 +292,14 @@ export function HowToPlay({
                   id="identity-code"
                   className="name-input"
                   value={linkCode}
-                  maxLength={6}
-                  placeholder="ENTER 6-DIGIT CODE"
-                  inputMode="numeric"
+                  maxLength={16}
+                  placeholder="ENTER 16-CHARACTER CODE"
+                  inputMode="text"
+                  autoCapitalize="characters"
                   spellCheck={false}
                   autoComplete="off"
                   onChange={(ev) => {
-                    setLinkCode(ev.target.value.replace(/\D/g, '').slice(0, 6));
+                    setLinkCode(ev.target.value.replace(/[^a-fA-F0-9]/g, '').toUpperCase().slice(0, 16));
                     setLinkError(null);
                   }}
                   onKeyDown={(ev) => {
@@ -329,7 +330,7 @@ export function HowToPlay({
               savingName ||
               linking ||
               (firstTime &&
-                (linkMode ? !/^[0-9]{6}$/.test(linkCode) : !cleanName(draftName)))
+                (linkMode ? !/^[A-F0-9]{16}$/.test(linkCode) : cleanName(draftName).length < 3))
             }
             autoFocus={!firstTime}
           >

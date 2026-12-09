@@ -16,6 +16,10 @@ import type { SaveNameResult } from './game/cloud';
 import type { ClearEntry, FloorOutcomeReport } from './game/storage';
 import type { FloorResult, Screen } from './game/types';
 
+// Vite replaces both values at build time. Production builds therefore drop the
+// dev-tools branch and its lazily imported module entirely.
+const DEV_TOOLS_ENABLED = import.meta.env.DEV || import.meta.env.VITE_DEV_TOOLS === '1';
+
 // ---------------------------------------------------------------- icons
 
 const DartIcon = () => (
@@ -191,7 +195,7 @@ function NameEditor({
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const clean = store.cleanName(draft);
-  const dirty = clean.length > 0 && clean !== name;
+  const dirty = clean.length >= 3 && clean !== name;
 
   const submit = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -216,8 +220,8 @@ function NameEditor({
           id="hs-name"
           className="name-input"
           value={draft}
-          maxLength={10}
-          placeholder="ENTER NAME"
+          maxLength={16}
+          placeholder="3–16 LETTERS / NUMBERS / _"
           aria-label="Your name"
           spellCheck={false}
           autoComplete="off"
@@ -282,6 +286,7 @@ function TitleScreen({
   onRefresh,
   onMute,
   onFullscreen,
+  onDevTools,
   onGenerateLinkCode,
   onClaimLinkCode,
   linkCode,
@@ -315,6 +320,7 @@ function TitleScreen({
   onRefresh: () => void;
   onMute: () => void;
   onFullscreen: () => void;
+  onDevTools: () => void;
   onGenerateLinkCode: () => void;
   onClaimLinkCode: () => void;
   linkCode: string | null;
@@ -413,18 +419,20 @@ function TitleScreen({
                 <input
                   className="name-input"
                   value={linkInput}
-                  maxLength={6}
-                  placeholder="ENTER 6-DIGIT CODE"
-                  inputMode="numeric"
-                  onChange={(ev) => setLinkInput(ev.target.value.replace(/\D/g, '').slice(0, 6))}
+                  maxLength={16}
+                  placeholder="ENTER 16-CHARACTER CODE"
+                  inputMode="text"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  onChange={(ev) => setLinkInput(ev.target.value.replace(/[^a-fA-F0-9]/g, '').toUpperCase().slice(0, 16))}
                 />
                 <button
                   type="button"
                   className="btn small primary"
                   onClick={onClaimLinkCode}
-                  disabled={linkBusy || linkInput.length !== 6}
+                  disabled={linkBusy || linkInput.length !== 16}
                 >
-                  {linkBusy && linkInput.length === 6 ? 'LINKING…' : 'LINK'}
+                  {linkBusy && linkInput.length === 16 ? 'LINKING…' : 'LINK'}
                 </button>
               </div>
               {linkMsg && <span className={`name-hint${linkMsg.includes('Could') || linkMsg.includes('invalid') || linkMsg.includes('expired') ? ' error' : ''}`}>{linkMsg}</span>}
@@ -464,10 +472,6 @@ function TitleScreen({
 
           <button className="btn primary big" onClick={onPlay} autoFocus>
             PLAY FLOOR {startFloor}
-          </button>
-
-          <button className="btn" onClick={onOpenShop}>
-            SHOP
           </button>
 
           <div className="floor-picker" role="group" aria-label="Select floor">
@@ -511,6 +515,9 @@ function TitleScreen({
           </div>
 
           <div className="meta-btn-row">
+            <button className="btn" onClick={onOpenShop}>
+              SHOP
+            </button>
             <button className="btn armory-cta" onClick={() => onOpenArmory('arrow')}>
               ARROW &amp; SKILLS
               {affordable > 0 && <span className="badge-dot">{affordable}</span>}
@@ -524,6 +531,11 @@ function TitleScreen({
             <button className="btn" onClick={onToggleScores}>
               HIGH SCORES
             </button>
+            {DEV_TOOLS_ENABLED && (
+              <button className="btn" onClick={onDevTools}>
+                DEV: MAX SAVE
+              </button>
+            )}
             <button className="btn" onClick={onOpenAccount}>
               {authUser && !authUser.anonymous ? 'ACCOUNT ✓' : 'SIGN IN / GUEST'}
             </button>
@@ -882,6 +894,7 @@ export default function App() {
   const [clears, setClears] = useState<ClearEntry[]>(() => store.loadClears());
   const [playerName, setPlayerName] = useState<string>(() => store.loadSettings().name);
   const playerNameRef = useRef(playerName);
+  const runTokenRef = useRef<cloud.RunToken | null>(null);
   const [bestScore, setBestScore] = useState<number>(() => store.loadSettings().bestScore);
   const [profile, setProfile] = useState<ProfileData>(() => store.loadProfile());
   const [startFloor, setStartFloor] = useState<number>(() => {
@@ -1123,15 +1136,6 @@ export default function App() {
     void refreshBoard();
   }, [refreshBoard]);
 
-  // Near-live scoreboard updates when another client clears a floor.
-  useEffect(() => {
-    if (!cloud.cloudEnabled) return;
-    const unsubscribe = cloud.subscribeBoardUpdates(() => {
-      void refreshBoard();
-    });
-    return unsubscribe;
-  }, [refreshBoard]);
-
   /** Pulls the signed-in account's save, even before a name is claimed. */
   const restoreAccountSave = useCallback(async () => {
     try {
@@ -1289,14 +1293,34 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [showScores, refreshBoard]);
 
-  const syncClear = useCallback(async (name: string, floor: number) => {
+  const handleDevTools = useCallback(() => {
+    if (!DEV_TOOLS_ENABLED) return;
+    void import('./game/devtools').then(({ applyDevTools }) => {
+      const { profile: next, settings } = applyDevTools();
+      setProfile(next);
+      setBestScore(settings.bestScore);
+      setStartFloor(Math.max(1, Math.min(MAX_FLOOR, settings.selectedFloor || MAX_FLOOR)));
+      gameRef.current?.syncProfile(next);
+      setSyncNote('DEV TOOLS · max local save loaded. Cloud data was not changed.');
+    });
+  }, []);
+
+  const beginRun = useCallback((floor: number) => {
+    runTokenRef.current = null;
     if (!cloud.cloudEnabled) return;
+    void cloud.startRun(floor).then((token) => {
+      if (token && token.floor === floor) runTokenRef.current = token;
+    });
+  }, []);
+
+  const syncClear = useCallback(async (name: string, floor: number, proof?: cloud.ClearProof) => {
+    if (!cloud.cloudEnabled || !proof || proof.floor !== floor) return;
     try {
-      const status = await cloud.submitClear(name, floor);
+      const status = await cloud.submitClear(name, floor, proof);
+      if (runTokenRef.current?.token === proof.runToken) runTokenRef.current = null;
       if (status === 'ok') {
         setCloudState('online');
         setSyncNote(null);
-        void cloud.broadcastClear(name, floor);
         void refreshBoard();
       } else if (status === 'taken') {
         setSyncNote('NAME TAKEN · choose a different name in HIGH SCORES.');
@@ -1305,19 +1329,21 @@ export default function App() {
       } else if (status === 'auth') {
         setCloudState('offline');
         setSyncNote('SHARED SIGN-IN IS OFF · your clear is saved on this device.');
+      } else if (status === 'rate') {
+        setSyncNote('SLOW DOWN · the server is rate-limiting clears. Your clear is saved locally.');
       } else {
         setSyncNote('SHARED BOARD ERROR · your clear is saved on this device.');
       }
     } catch {
       setCloudState('offline');
-      setSyncNote('OFFLINE · your clear is saved on this device and will sync later.');
+      setSyncNote('OFFLINE · your clear is saved on this device.');
     }
   }, []);
 
   /** Claims the name on the shared board (when configured) and saves it locally. */
   const savePlayerName = useCallback(async (raw: string): Promise<SaveNameResult> => {
     const clean = store.cleanName(raw);
-    if (!clean) return { ok: false, message: 'Enter a name first.' };
+    if (!clean || clean.length < 3) return { ok: false, message: 'Use 3–16 letters, numbers or underscores.' };
     audio.unlock();
     audio.click();
 
@@ -1332,7 +1358,7 @@ export default function App() {
           return { ok: false, message: 'The shared board is full · 1,000 names are claimed.' };
         }
         if (status === 'invalid') {
-          return { ok: false, message: 'Use 1–10 letters, numbers or basic punctuation.' };
+          return { ok: false, message: 'Use 3–16 letters, numbers or underscores.' };
         }
         if (status === 'ok') {
           setCloudState('online');
@@ -1439,7 +1465,10 @@ export default function App() {
       setScreen(s);
       if (s === 'briefing' && game.briefingFloor !== null) setCurrentFloor(game.briefingFloor);
     };
-    game.onFloor = (f) => setCurrentFloor(f);
+    game.onFloor = (f) => {
+      setCurrentFloor(f);
+      beginRun(f);
+    };
     game.onTutorialDone = () => store.saveSettings({ ...store.loadSettings(), tutorial: true });
     game.onRunAbandoned = commitRunSnapshot;
 
@@ -1481,7 +1510,10 @@ export default function App() {
         const entry = store.recordClear(name, r.wave).entry;
         if (entry) {
           setClears((prev) => mergeClearLists(prev, [entry]));
-          void syncClear(name, entry.floor);
+          const token = runTokenRef.current;
+          void syncClear(name, entry.floor, token && token.floor === entry.floor
+            ? { runToken: token.token, floor: entry.floor, stats: { kills: r.kills, score: r.score, damageTaken: r.damageTaken } }
+            : undefined);
           void pushSaveNow(name);
         }
       }
@@ -1526,7 +1558,10 @@ export default function App() {
           const entry = store.recordClear(name, r.wave).entry;
           if (entry) {
             setClears((prev) => mergeClearLists(prev, [entry]));
-            void syncClear(name, entry.floor);
+            const token = runTokenRef.current;
+            void syncClear(name, entry.floor, token && token.floor === entry.floor
+              ? { runToken: token.token, floor: entry.floor, stats: { kills: r.kills, score: r.score, damageTaken: r.damageTaken } }
+              : undefined);
           }
         } else {
           // Sync any offline clears this device has not published yet.
@@ -1665,8 +1700,8 @@ export default function App() {
       const res = await cloud.generateLinkCode(playerName);
       if (res.ok && res.code) {
         setLinkCode(res.code);
-        setLinkExpiry(Date.now() + (res.expiresIn ?? 600) * 1000);
-        setLinkMsg('Enter this code on your other device within 10 minutes.');
+        setLinkExpiry(Date.now() + (res.expiresIn ?? 300) * 1000);
+        setLinkMsg('Enter this code on your other device within 5 minutes.');
       } else {
         setLinkMsg(res.message ?? 'Could not generate a code.');
       }
@@ -1678,9 +1713,9 @@ export default function App() {
   }, [playerName, pushSaveNow]);
 
   const claimLinkCodeHandler = useCallback(async () => {
-    const code = linkInput.trim();
-    if (!/^[0-9]{6}$/.test(code)) {
-      setLinkMsg('Enter the 6-digit code shown on the other device.');
+    const code = linkInput.trim().toUpperCase();
+    if (!/^[A-F0-9]{16}$/.test(code)) {
+      setLinkMsg('Enter the 16-character code shown on the other device.');
       return;
     }
     setLinkBusy(true);
@@ -2014,6 +2049,7 @@ export default function App() {
           onRefresh={() => void refreshBoard()}
           onMute={toggleMute}
           onFullscreen={toggleFullscreen}
+          onDevTools={handleDevTools}
           onGenerateLinkCode={() => void generateLinkCodeHandler()}
           onClaimLinkCode={() => void claimLinkCodeHandler()}
           linkCode={linkCode}

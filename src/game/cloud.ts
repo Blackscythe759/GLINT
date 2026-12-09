@@ -9,13 +9,22 @@ import { MAX_FLOOR } from './config';
  * Only the publishable/anon key is ever shipped. It is safe to expose because the
  * database revokes direct table access and the RPCs enforce row ownership.
  */
-const URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
-const ANON = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
+const DEV_BUILD = import.meta.env.DEV || import.meta.env.VITE_DEV_TOOLS === '1';
+const DEV_URL = (import.meta.env.VITE_SUPABASE_URL_DEV as string | undefined)?.trim();
+const DEV_ANON = (import.meta.env.VITE_SUPABASE_ANON_KEY_DEV as string | undefined)?.trim();
+// Development builds never fall back to the live project. Cloud is disabled
+// until a separate test project is supplied through the _DEV variables.
+const URL = (DEV_BUILD ? DEV_URL : (import.meta.env.VITE_SUPABASE_URL as string | undefined))?.trim();
+const ANON = (DEV_BUILD ? DEV_ANON : (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined))?.trim();
+
+if (DEV_BUILD && !URL && !import.meta.env.VITE_SUPABASE_URL_DEV) {
+  console.warn('GLINT dev build: shared cloud is disabled. Set VITE_SUPABASE_URL_DEV / VITE_SUPABASE_ANON_KEY_DEV to a test project.');
+}
 
 export const cloudEnabled = Boolean(URL && ANON);
 
 export type CloudState = 'local' | 'connecting' | 'online' | 'offline';
-export type CloudResult = 'ok' | 'empty' | 'taken' | 'full' | 'invalid' | 'auth' | 'error';
+export type CloudResult = 'ok' | 'empty' | 'taken' | 'full' | 'invalid' | 'auth' | 'rate' | 'stale' | 'error';
 export interface CloudClear {
   name: string;
   floor: number;
@@ -167,10 +176,85 @@ async function ensureAuth(): Promise<void> {
 function statusOf(raw: unknown): CloudResult {
   const payload = Array.isArray(raw) ? raw[0] : raw;
   const status = payload && typeof payload === 'object' ? (payload as { status?: unknown }).status : null;
-  if (status === 'ok' || status === 'taken' || status === 'full' || status === 'invalid' || status === 'auth') {
+  if (
+    status === 'ok' ||
+    status === 'taken' ||
+    status === 'full' ||
+    status === 'invalid' ||
+    status === 'auth' ||
+    status === 'rate' ||
+    status === 'stale'
+  ) {
     return status;
   }
   return 'error';
+}
+
+// A per-device secret is generated once and stored locally. The server only
+// stores its SHA-256 hash. Google accounts are identified by auth.uid() and do
+// not need it, but guests must present it for every write.
+const DEVICE_SECRET_KEY = 'glint.device.secret.v1';
+let cachedDeviceSecret: string | null = null;
+
+export function deviceSecret(): string {
+  if (cachedDeviceSecret) return cachedDeviceSecret;
+  try {
+    const saved = localStorage.getItem(DEVICE_SECRET_KEY);
+    if (saved && saved.length >= 16) {
+      cachedDeviceSecret = saved;
+      return saved;
+    }
+  } catch {
+    /* storage may be blocked; use an in-memory secret for this session */
+  }
+  const fresh =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+  cachedDeviceSecret = fresh;
+  try {
+    localStorage.setItem(DEVICE_SECRET_KEY, fresh);
+  } catch {
+    /* ignore */
+  }
+  return fresh;
+}
+
+export interface RunToken {
+  token: string;
+  floor: number;
+  minSeconds: number;
+  expiresIn: number;
+}
+
+/** Opens a server-timed run. submitClear rejects a clear without a fresh token. */
+export async function startRun(floor: number): Promise<RunToken | null> {
+  if (!cloudEnabled) return null;
+  try {
+    await timed(ensureAuth());
+    const { data, error } = await timed(
+      sb().rpc('start_run', { p_floor: floor, p_device_secret: deviceSecret() }),
+    );
+    if (error) return null;
+    const payload = (Array.isArray(data) ? data[0] : data) as
+      | { status?: string; token?: string; floor?: number; min_seconds?: number; expires_in?: number }
+      | null;
+    if (payload?.status !== 'ok' || typeof payload.token !== 'string') return null;
+    return {
+      token: payload.token,
+      floor: typeof payload.floor === 'number' ? payload.floor : floor,
+      minSeconds: typeof payload.min_seconds === 'number' ? payload.min_seconds : 5,
+      expiresIn: typeof payload.expires_in === 'number' ? payload.expires_in : 900,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export interface ClearProof {
+  runToken: string;
+  floor: number;
+  stats: { kills: number; score: number; damageTaken: number };
 }
 
 export async function fetchBoard(): Promise<CloudClear[]> {
@@ -195,49 +279,30 @@ export async function fetchBoard(): Promise<CloudClear[]> {
 export async function claimName(name: string): Promise<CloudResult> {
   if (!cloudEnabled) return 'ok';
   await timed(ensureAuth());
-  const { data, error } = await timed(sb().rpc('claim_name', { p_name: name }));
+  const { data, error } = await timed(
+    sb().rpc('claim_name', { p_name: name, p_device_secret: deviceSecret() }),
+  );
   if (error) throw new Error(error.message);
   return statusOf(data);
 }
 
 /** Raises the device's own row to the highest floor it has cleared. */
-const boardCallbacks = new Set<(name: string, floor: number) => void>();
-let boardChannel: ReturnType<SupabaseClient['channel']> | null = null;
-
-function ensureBoardChannel() {
-  if (boardChannel) return boardChannel;
-  boardChannel = sb().channel('glint-board-live');
-  boardChannel
-    .on('broadcast', { event: 'clear' }, (payload) => {
-      const p = (payload?.payload ?? {}) as { name?: unknown; floor?: unknown };
-      if (typeof p.name !== 'string' || typeof p.floor !== 'number') return;
-      for (const cb of boardCallbacks) cb(p.name, p.floor);
-    })
-    .subscribe();
-  return boardChannel;
-}
-
-/** Subscribe to other players' clear broadcasts for near-live board updates. */
-export function subscribeBoardUpdates(cb: (name: string, floor: number) => void): () => void {
-  if (!cloudEnabled) return () => undefined;
-  boardCallbacks.add(cb);
-  ensureBoardChannel();
-  return () => {
-    boardCallbacks.delete(cb);
-  };
-}
-
-/** Broadcast a clear to other clients for near-live board updates. */
-export async function broadcastClear(name: string, floor: number): Promise<void> {
-  if (!cloudEnabled) return;
-  const ch = ensureBoardChannel();
-  await ch.send({ type: 'broadcast', event: 'clear', payload: { name, floor } });
-}
-
-export async function submitClear(name: string, floor: number): Promise<CloudResult> {
+export async function submitClear(
+  name: string,
+  floor: number,
+  proof: ClearProof,
+): Promise<CloudResult> {
   if (!cloudEnabled) return 'ok';
   await timed(ensureAuth());
-  const { data, error } = await timed(sb().rpc('submit_clear', { p_name: name, p_floor: floor }));
+  const { data, error } = await timed(
+    sb().rpc('submit_clear', {
+      p_name: name,
+      p_floor: floor,
+      p_run_token: proof.runToken,
+      p_device_secret: deviceSecret(),
+      p_stats: proof.stats,
+    }),
+  );
   if (error) throw new Error(error.message);
   return statusOf(data);
 }
@@ -260,15 +325,18 @@ export interface ClaimCodeResult {
 export async function generateLinkCode(name: string): Promise<LinkCodeResult> {
   if (!cloudEnabled) return { ok: false, message: 'Shared board is not configured.' };
   await timed(ensureAuth());
-  const { data, error } = await timed(sb().rpc('generate_link_code', { p_name: name }));
+  const { data, error } = await timed(
+    sb().rpc('generate_link_code', { p_name: name, p_device_secret: deviceSecret() }),
+  );
   if (error) throw new Error(error.message);
   const payload = (Array.isArray(data) ? data[0] : data) as { status?: string; code?: string; expires_in?: number } | null;
   const status = payload?.status;
   if (status === 'ok' && payload?.code) {
-    return { ok: true, code: payload.code, expiresIn: payload.expires_in ?? 600 };
+    return { ok: true, code: payload.code, expiresIn: payload.expires_in ?? 300 };
   }
   if (status === 'taken') return { ok: false, message: 'This name is not owned by this device.' };
   if (status === 'invalid') return { ok: false, message: 'Use a valid claimed name.' };
+  if (status === 'rate') return { ok: false, message: 'Too many attempts. Try again later.' };
   if (status === 'auth') return { ok: false, message: 'Shared sign-in is unavailable.' };
   return { ok: false, message: 'Could not generate a link code.' };
 }
@@ -277,7 +345,9 @@ export async function generateLinkCode(name: string): Promise<LinkCodeResult> {
 export async function claimViaCode(code: string): Promise<ClaimCodeResult> {
   if (!cloudEnabled) return { ok: false, message: 'Shared board is not configured.' };
   await timed(ensureAuth());
-  const { data, error } = await timed(sb().rpc('claim_via_code', { p_code: code }));
+  const { data, error } = await timed(
+    sb().rpc('claim_via_code', { p_code: code, p_device_secret: deviceSecret() }),
+  );
   if (error) throw new Error(error.message);
   const payload = (Array.isArray(data) ? data[0] : data) as { status?: string; name?: string; floor?: number; save?: unknown } | null;
   const status = payload?.status;
@@ -285,6 +355,7 @@ export async function claimViaCode(code: string): Promise<ClaimCodeResult> {
     return { ok: true, name: payload?.name, floor: payload?.floor, save: payload?.save };
   }
   if (status === 'invalid') return { ok: false, message: 'That code is invalid or expired. Generate a new one.' };
+  if (status === 'rate') return { ok: false, message: 'Too many attempts. Try again later.' };
   if (status === 'auth') return { ok: false, message: 'Shared sign-in is unavailable.' };
   return { ok: false, message: 'Could not claim that code.' };
 }
@@ -293,7 +364,9 @@ export async function claimViaCode(code: string): Promise<ClaimCodeResult> {
 export async function pushSave(name: string, save: unknown): Promise<CloudResult> {
   if (!cloudEnabled) return 'ok';
   await timed(ensureAuth());
-  const { data, error } = await timed(sb().rpc('push_save', { p_name: name, p_save: save }));
+  const { data, error } = await timed(
+    sb().rpc('push_save', { p_name: name, p_save: save, p_device_secret: deviceSecret() }),
+  );
   if (error) throw new Error(error.message);
   return statusOf(data);
 }
@@ -319,7 +392,9 @@ export async function pullMySave(): Promise<{ status: CloudResult; name: string;
 export async function pushPlayAnalysis(analysis: unknown): Promise<CloudResult> {
   if (!cloudEnabled) return 'ok';
   await timed(ensureAuth());
-  const { data, error } = await timed(sb().rpc('push_play_analysis', { p_analysis: analysis }));
+  const { data, error } = await timed(
+    sb().rpc('push_play_analysis', { p_analysis: analysis, p_device_secret: deviceSecret() }),
+  );
   if (error) throw new Error(error.message);
   return statusOf(data);
 }
@@ -328,7 +403,9 @@ export async function pushPlayAnalysis(analysis: unknown): Promise<CloudResult> 
 export async function pullPlayAnalysis(): Promise<{ status: CloudResult; analysis: unknown }> {
   if (!cloudEnabled) return { status: 'empty', analysis: null };
   await timed(ensureAuth());
-  const { data, error } = await timed(sb().rpc('pull_play_analysis'));
+  const { data, error } = await timed(
+    sb().rpc('pull_play_analysis', { p_device_secret: deviceSecret() }),
+  );
   if (error) throw new Error(error.message);
   const payload = (Array.isArray(data) ? data[0] : data) as { status?: string; analysis?: unknown } | null;
   const status = payload?.status;
@@ -342,7 +419,9 @@ export async function pullPlayAnalysis(): Promise<{ status: CloudResult; analysi
 export async function pullSave(name: string): Promise<{ status: CloudResult; save: unknown; floor: number }> {
   if (!cloudEnabled) return { status: 'ok', save: null, floor: 0 };
   await timed(ensureAuth());
-  const { data, error } = await timed(sb().rpc('pull_save', { p_name: name }));
+  const { data, error } = await timed(
+    sb().rpc('pull_save', { p_name: name, p_device_secret: deviceSecret() }),
+  );
   if (error) throw new Error(error.message);
   const payload = (Array.isArray(data) ? data[0] : data) as { status?: string; save?: unknown; floor?: number } | null;
   const status = payload?.status;

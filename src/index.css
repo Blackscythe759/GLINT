@@ -131,7 +131,7 @@ button {
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
-  max-width: 190px;
+  max-width: 260px;
 }
 
 .life {

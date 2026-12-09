@@ -61,10 +61,10 @@ export async function getAuthUser(): Promise<AuthUser | null> {
   if (!cloudEnabled) return null;
   // A returning OAuth redirect must finish its code exchange before we report
   // an identity, otherwise a stale persisted guest session wins the race and
-  // the Google sign-in looks like it silently did nothing.
+  // the Google sign-in looks like it silently did nothing. The snapshot covers
+  // the case where the library has already stripped the params from the URL.
   if (hasOAuthReturn()) {
-    oauthReturnPromise ??= completeOAuthReturn();
-    await oauthReturnPromise;
+    await completeOAuthReturn();
   }
   const { data } = await sb().auth.getSession();
   return authUserOf(data.session?.user);
@@ -94,8 +94,21 @@ export async function connectGoogle(preserveGuestProgress = true): Promise<{ ok:
       options: { redirectTo: oauthRedirect() },
     });
     if (!error) return { ok: true };
-    // The Google identity may already belong to another account; fall back to
-    // a normal sign-in so the player can recover that save instead.
+    // Linking a Google identity that already belongs to the player's OLD
+    // account fails here (identity_already_exists). That is the recovery case:
+    // do NOT silently redirect into a fresh sign-in (which would discard this
+    // device's guest progress without warning) and do NOT loop the player back
+    // to "link Google" forever. Tell them, and let the explicit "sign in to
+    // existing account" action recover the old save with their consent.
+    const msg = `${error.message ?? ''} ${error.code ?? ''}`.toLowerCase();
+    if (msg.includes('already') || msg.includes('exists') || error.code === 'identity_already_exists') {
+      return {
+        ok: false,
+        message:
+          'That Google account already has a GLINT account. Tap SIGN IN TO EXISTING GOOGLE ACCOUNT below to get your old save back.',
+      };
+    }
+    return { ok: false, message: 'Could not link Google. Please try again.' };
   }
   const { error } = await sb().auth.signInWithOAuth({
     provider: 'google',
@@ -121,6 +134,7 @@ export async function continueAsGuest(): Promise<void> {
   if (!cloudEnabled) return;
   await sb().auth.signOut({ scope: 'local' });
   authPromise = null;
+  oauthReturnPromise = null;
   await ensureAuth();
 }
 
@@ -128,33 +142,43 @@ export async function signOutAccount(): Promise<void> {
   if (!cloudEnabled) return;
   await sb().auth.signOut({ scope: 'local' });
   authPromise = null;
+  oauthReturnPromise = null;
 }
 
 let client: SupabaseClient | null = null;
 let authPromise: Promise<void> | null = null;
 let oauthReturnPromise: Promise<{ ok: boolean; message?: string }> | null = null;
 
-// Snapshot any provider error BEFORE the auth client is created. auth-js
-// initialise() strips the OAuth params from the URL during its own init and,
-// for a PKCE flow this browser did not start, swallows the error silently —
-// the player then lands back as a guest with no explanation. Capturing the
-// params at module load lets completeOAuthReturn() report them regardless.
+// Snapshot the OAuth return BEFORE the auth client exists. We keep
+// detectSessionInUrl OFF (below) so auth-js never auto-exchanges and strips
+// the params during init — with it on, the library consumed the single-use
+// code + PKCE verifier first and our explicit exchange then failed with
+// "code verifier not found", leaving the player as a guest who is asked to
+// link Google again. Capturing the code/error at module load makes the
+// exchange in completeOAuthReturn() the ONLY exchange, race-free.
 interface OAuthReturnSnapshot {
+  code: string | null;
   error: string | null;
+  /** implicit-flow hash tokens, if the server ever returns them */
+  hashAccessToken: string | null;
+  hashRefreshToken: string | null;
   hasReturn: boolean;
 }
 let oauthSnapshot: OAuthReturnSnapshot | null = null;
 
 function snapshotOAuthReturn(): OAuthReturnSnapshot {
   if (oauthSnapshot) return oauthSnapshot;
-  const empty: OAuthReturnSnapshot = { error: null, hasReturn: false };
+  const empty: OAuthReturnSnapshot = { code: null, error: null, hashAccessToken: null, hashRefreshToken: null, hasReturn: false };
   if (typeof window === 'undefined') return (oauthSnapshot = empty);
   try {
     const params = new URLSearchParams(window.location.search);
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const error = params.get('error_description') || hash.get('error_description') || params.get('error') || hash.get('error');
     oauthSnapshot = {
+      code: params.get('code'),
       error: error ? error.replace(/\+/g, ' ') : null,
+      hashAccessToken: hash.get('access_token'),
+      hashRefreshToken: hash.get('refresh_token'),
       hasReturn: Boolean(params.get('code') || error || hash.get('access_token')),
     };
   } catch {
@@ -171,7 +195,12 @@ function sb(): SupabaseClient {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
-        detectSessionInUrl: true,
+        // OFF on purpose: completeOAuthReturn() performs the one and only
+        // PKCE exchange from the module-load snapshot. With URL detection on,
+        // auth-js init exchanges (or strips) the code first, burning the
+        // single-use code/verifier before our code runs — the classic
+        // "signed in with Google but still asked to link" loop.
+        detectSessionInUrl: false,
         flowType: 'pkce',
       },
     });
@@ -181,6 +210,7 @@ function sb(): SupabaseClient {
 
 /** True when the browser has just returned from an OAuth provider redirect. */
 function hasOAuthReturn(): boolean {
+  if (snapshotOAuthReturn().hasReturn) return true;
   if (typeof window === 'undefined') return false;
   const search = window.location.search || '';
   const hash = window.location.hash || '';
@@ -190,6 +220,21 @@ function hasOAuthReturn(): boolean {
     hash.includes('access_token=') ||
     hash.includes('error')
   );
+}
+
+/** Human message for a failed code exchange — never the raw library error. */
+function oauthExchangeMessage(error: { message?: string; code?: string } | null): string {
+  const text = `${error?.message ?? ''} ${error?.code ?? ''}`.toLowerCase();
+  if (text.includes('already') || text.includes('exists')) {
+    return 'That Google account is already linked to a GLINT account. Use SIGN IN TO EXISTING GOOGLE ACCOUNT to get your save back.';
+  }
+  if (text.includes('verifier') || text.includes('code challenge') || text.includes('pkce')) {
+    return 'Google sign-in did not finish (the sign-in expired before it completed). Please tap CONTINUE WITH GOOGLE and try again in this browser.';
+  }
+  if (text.includes('invalid') || text.includes('expired') || text.includes('code')) {
+    return 'Google sign-in did not finish (that sign-in link is invalid or expired). Please tap CONTINUE WITH GOOGLE and try again.';
+  }
+  return 'Google sign-in did not complete. Please try again.';
 }
 
 /**
@@ -202,28 +247,48 @@ function hasOAuthReturn(): boolean {
  */
 export async function completeOAuthReturn(): Promise<{ ok: boolean; message?: string }> {
   if (!cloudEnabled) return { ok: true };
-  const snap = snapshotOAuthReturn();
-  if (!snap.hasReturn && !hasOAuthReturn()) return { ok: true };
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get('code');
-    const errorDescription = snap.error;
-    if (code) {
-      const { error } = await sb().auth.exchangeCodeForSession(code);
-      if (error) return { ok: false, message: error.message };
+  // Single-flight: every caller (boot effect, auth listener, ensureAuth)
+  // shares this one promise, so the single-use code is exchanged exactly once.
+  oauthReturnPromise ??= (async () => {
+    const snap = snapshotOAuthReturn();
+    if (!snap.hasReturn) return { ok: true };
+    try {
+      if (snap.code) {
+        const { error } = await sb().auth.exchangeCodeForSession(snap.code);
+        if (error) return { ok: false, message: oauthExchangeMessage(error) };
+        // The exchange saved a session; it must be the Google account, not a
+        // leftover anonymous guest, or recovery silently did nothing.
+        const { data } = await sb().auth.getSession();
+        const user = data.session?.user;
+        if (!user || user.is_anonymous) {
+          return {
+            ok: false,
+            message: 'Google sign-in did not finish linking your account. Please tap CONTINUE WITH GOOGLE and try again.',
+          };
+        }
+        return { ok: true };
+      }
+      if (snap.hashAccessToken && snap.hashRefreshToken) {
+        // Defensive: the server should return ?code= for our PKCE client, but
+        // accept an implicit hash return if it ever happens.
+        const { error } = await sb().auth.setSession({
+          access_token: snap.hashAccessToken,
+          refresh_token: snap.hashRefreshToken,
+        });
+        if (error) return { ok: false, message: oauthExchangeMessage(error) };
+        return { ok: true };
+      }
+      if (snap.error) return { ok: false, message: snap.error };
       return { ok: true };
-    }
-    if (errorDescription) return { ok: false, message: errorDescription.replace(/\+/g, ' ') };
-    // No code and no error (e.g. an implicit hash fragment): nothing to exchange.
-    return { ok: true };
-  } catch {
-    return { ok: false, message: 'Google sign-in did not complete. Please try again.' };
-  } finally {
+    } catch {
+      return { ok: false, message: 'Google sign-in did not complete. Please try again.' };
+    } finally {
     // Remove OAuth params from the URL so a reload does not re-exchange a
     // single-use code (which would error) and so the address bar stays clean.
     try {
       const url = new globalThis.URL(window.location.href);
       url.searchParams.delete('code');
+      url.searchParams.delete('sb_flow_id');
       url.searchParams.delete('error');
       url.searchParams.delete('error_description');
       url.searchParams.delete('error_code');
@@ -232,7 +297,9 @@ export async function completeOAuthReturn(): Promise<{ ok: boolean; message?: st
     } catch {
       /* history manipulation is best-effort */
     }
-  }
+    }
+  })();
+  return oauthReturnPromise;
 }
 
 /** Rejects a hung backend instead of leaving the menu stuck on "connecting". */
@@ -258,8 +325,7 @@ async function ensureAuth(): Promise<void> {
   // Never race a returning OAuth sign-in with a fresh anonymous guest: finish
   // (or fail) the provider exchange first, then reuse whatever session exists.
   if (hasOAuthReturn()) {
-    oauthReturnPromise ??= completeOAuthReturn();
-    await oauthReturnPromise;
+    await completeOAuthReturn();
   }
   const { data } = await sb().auth.getSession();
   if (data.session) return;

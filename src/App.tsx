@@ -1272,6 +1272,19 @@ export default function App() {
     };
   }, [restorePlayAnalysis]);
 
+  const handleGoogleFailed = useCallback(
+    (message: string) => {
+      setAuthMsg(message);
+      setAuthBusy(false);
+      // The failure must be VISIBLE: close the welcome guide (a later overlay
+      // can sit over the account panel) and open the account panel, which is
+      // where the recovery actions live.
+      setGuide({ open: false, first: false });
+      setAccountOpen(true);
+    },
+    [],
+  );
+
   const handleConnectGoogle = useCallback(async () => {
     if (authBusy) return;
     setAuthBusy(true);
@@ -1281,15 +1294,31 @@ export default function App() {
       const hasProgress = !!playerNameRef.current || p.unlockedFloor > 1 || p.clearedFloors.length > 0;
       const res = await cloud.connectGoogle(hasProgress);
       if (!res.ok) {
-        setAuthMsg(res.message ?? 'Google sign-in is unavailable right now.');
-        setAuthBusy(false);
+        handleGoogleFailed(res.message ?? 'Google sign-in is unavailable right now.');
       }
       // On success the browser redirects to Google and back.
     } catch {
-      setAuthMsg('Google sign-in is unavailable right now.');
-      setAuthBusy(false);
+      handleGoogleFailed('Google sign-in is unavailable right now.');
     }
-  }, [authBusy]);
+  }, [authBusy, handleGoogleFailed]);
+
+  /** Recovery: sign in as the Google account that already owns an old save.
+   * Replaces this device's guest session/profile with that account's — only
+   * used when the user explicitly asks to get an existing account back. */
+  const handleSignInExistingGoogle = useCallback(async () => {
+    if (authBusy) return;
+    setAuthBusy(true);
+    setAuthMsg(null);
+    try {
+      const res = await cloud.signInWithGoogle();
+      if (!res.ok) {
+        handleGoogleFailed(res.message ?? 'Google sign-in is unavailable right now.');
+      }
+      // On success the browser redirects to Google and back.
+    } catch {
+      handleGoogleFailed('Google sign-in is unavailable right now.');
+    }
+  }, [authBusy, handleGoogleFailed]);
 
   const handleSignOut = useCallback(async () => {
     if (authBusy) return;
@@ -1329,7 +1358,16 @@ export default function App() {
     if (!cloud.cloudEnabled) return;
     void (async () => {
       const oauth = await cloud.completeOAuthReturn();
-      if (!oauth.ok) {
+      if (oauth.ok) {
+        // A completed Google return must never leave the first-visit welcome
+        // guide covering the title/account state — dismiss it for good here.
+        store.saveSettings({ ...store.loadSettings(), onboarded: true });
+        setGuide({ open: false, first: false });
+      } else {
+        // Same visibility rule on failure: no guide overlay in front of the
+        // account panel that explains what happened and how to recover.
+        store.saveSettings({ ...store.loadSettings(), onboarded: true });
+        setGuide({ open: false, first: false });
         setAuthMsg(oauth.message ?? 'Google sign-in did not complete. Please try again.');
         setAccountOpen(true);
       }
@@ -2198,8 +2236,8 @@ export default function App() {
               <>
                 <p className="panel-sub">SAVE YOUR PROGRESS</p>
                 <p className="keys">
-                  Sign in with Google to keep your floors, shards, skills and skins on your account. Your guest progress is linked
-                  automatically.
+                  CONTINUE WITH GOOGLE links your guest progress on this device to Google. Lost your device or cleared your
+                  storage? Sign in to your EXISTING Google account instead to get your old save back.
                 </p>
                 {authMsg && <p className="name-hint error">{authMsg}</p>}
                 <p className="keys">PLAY ANALYSIS · {adaptive.describeAnalysis(analysis)}</p>
@@ -2207,11 +2245,17 @@ export default function App() {
                   <button className="btn primary big" disabled={authBusy} onClick={() => void handleConnectGoogle()}>
                     {authBusy ? 'CONNECTING…' : 'CONTINUE WITH GOOGLE'}
                   </button>
+                  <button className="btn" disabled={authBusy} onClick={() => void handleSignInExistingGoogle()}>
+                    SIGN IN TO EXISTING GOOGLE ACCOUNT
+                  </button>
                   <button className="btn" disabled={authBusy} onClick={() => setAccountOpen(false)}>
                     CONTINUE AS GUEST
                   </button>
                 </div>
-                <p className="keys">Guest progress stays on this device only.</p>
+                <p className="keys">
+                  Guest progress stays on this device only. Signing in to an existing account replaces this device's guest
+                  session with that account's save.
+                </p>
               </>
             )}
             {runHistory.length > 0 && (

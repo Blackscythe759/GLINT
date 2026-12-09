@@ -95,7 +95,7 @@ begin
     return jsonb_build_object('status', 'rate');
   end if;
 
-  min_seconds := greatest(3, least(15, 3 + f * 0.05));
+  min_seconds := greatest(8, least(20, 8 + f * 0.06));
   insert into public.run_tokens (user_id, floor, started_at, expires_at)
     values (uid, f, now(), now() + interval '15 minutes')
     returning id into token_id;
@@ -157,7 +157,7 @@ begin
   -- Floors must be sequential: only the next floor (or an already-cleared replay) is allowed.
   if f > 1 and existing.floor < f - 1 then return jsonb_build_object('status', 'invalid'); end if;
 
-  min_seconds := greatest(3, least(15, 3 + f * 0.05));
+  min_seconds := greatest(8, least(20, 8 + f * 0.06));
   elapsed := extract(epoch from (now() - run.started_at));
   if elapsed < min_seconds then return jsonb_build_object('status', 'invalid'); end if;
 

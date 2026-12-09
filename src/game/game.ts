@@ -1941,7 +1941,7 @@ export class Game {
     w.kills++;
 
     // Active skill cooldown reduction on kill!
-    if (!w.demo && p.skillCd > 0) {
+    if (!w.demo && p.skillCd > 0 && this.has('time_dilation')) {
       p.skillCd = Math.max(0, p.skillCd - 0.45);
     }
 

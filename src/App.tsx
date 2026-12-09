@@ -979,6 +979,10 @@ export default function App() {
         setCloudState('online');
       } else if (status === 'taken') {
         setSyncNote('NAME TAKEN · choose a different name in HIGH SCORES.');
+      } else if (status === 'invalid' || status === 'auth') {
+        // Was silent before, which hid a server-side whitelist bug.
+        console.warn('GLINT cloud save rejected:', status);
+        setSyncNote('CLOUD SAVE REJECTED · progress is kept on this device.');
       }
     } catch {
       /* best-effort */
@@ -1139,6 +1143,15 @@ export default function App() {
   /** Pulls the signed-in account's save, even before a name is claimed. */
   const restoreAccountSave = useCallback(async () => {
     try {
+      // A guest that could not be linked hands its save over with a link code
+      // minted just before the Google redirect (see handleConnectGoogle).
+      const transfer = cloud.takePendingTransfer();
+      if (transfer) {
+        const res = await cloud.claimViaCode(transfer.code).catch(() => null);
+        if (!res?.ok) {
+          setSyncNote(`GUEST SAVE NOT MOVED · use DEVICE LINK on your old device to move ${transfer.name}.`);
+        }
+      }
       const pulled = await cloud.pullMySave();
       if (pulled.status !== 'ok') return;
       const recovered = applyCloudSave(pulled.save, pulled.floor);
@@ -1205,6 +1218,15 @@ export default function App() {
     try {
       const p = store.loadProfile();
       const hasProgress = !!playerNameRef.current || p.unlockedFloor > 1 || p.clearedFloors.length > 0;
+      // If linking falls back to a plain sign-in, the Google account is a
+      // different user. Mint a link code now so it can claim this guest's save.
+      const current = await cloud.getAuthUser();
+      const name = playerNameRef.current;
+      if (current?.anonymous && name) {
+        await pushSaveNow(name);
+        const link = await cloud.generateLinkCode(name).catch(() => null);
+        if (link?.ok && link.code) cloud.savePendingTransfer({ code: link.code, name, at: Date.now() });
+      }
       const res = await cloud.connectGoogle(hasProgress);
       if (!res.ok) {
         setAuthMsg(res.message ?? 'Google sign-in is unavailable right now.');
@@ -1215,7 +1237,25 @@ export default function App() {
       setAuthMsg('Google sign-in is unavailable right now.');
       setAuthBusy(false);
     }
-  }, [authBusy]);
+  }, [authBusy, pushSaveNow]);
+
+  // A failed Google link returns with an error in the URL and the player still
+  // a guest. Previously this was ignored, so "connect" silently did nothing.
+  useEffect(() => {
+    if (!cloud.cloudEnabled) return;
+    const err = cloud.consumeOAuthError();
+    if (!err) return;
+    if (/already|linked|exists/i.test(err) && cloud.hasPendingTransfer()) {
+      // That Google account already exists: sign in to it and move this
+      // guest's save over with the pending link code.
+      setSyncNote('GOOGLE ACCOUNT FOUND · signing in and moving your guest progress…');
+      void cloud.signInWithGoogle().then((r) => {
+        if (!r.ok) setAuthMsg(r.message ?? 'Google sign-in is unavailable right now.');
+      });
+      return;
+    }
+    setAuthMsg(`Google sign-in failed: ${err}`);
+  }, []);
 
   const handleSignOut = useCallback(async () => {
     if (authBusy) return;

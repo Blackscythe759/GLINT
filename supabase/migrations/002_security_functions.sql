@@ -266,7 +266,7 @@ begin
   if jsonb_typeof(p_save->'ownedSkins') = 'array' then
     if exists (
       select 1 from jsonb_array_elements_text(p_save->'ownedSkins') s
-      where s.value not in ('default','ember','cyan','violet','jade','rose','solar','frost','void','aurum')
+      where s.value not in ('default','abyss','singularity','cathedral','solar','judgement','void','omega','phase','teleport')
     ) then return jsonb_build_object('status', 'invalid'); end if;
   end if;
 

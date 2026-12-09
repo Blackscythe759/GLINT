@@ -2893,7 +2893,7 @@ export class Game {
       if (w.comboT <= 0) {
         w.heat = 0;
         // Eclipse Heart keeps the multiplier from decaying below its floor
-        const floor = this.has('eclipse_heart') ? Math.min(5, 1 + this.lv('eclipse_heart')) : 1;
+        const floor = this.has('eclipse_heart') ? Math.min(3, 1 + this.lv('eclipse_heart')) : 1;
         if (w.mult > floor) {
           w.mult--;
           w.comboT = MULT.decay;

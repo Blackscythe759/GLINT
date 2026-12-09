@@ -98,6 +98,75 @@ export async function connectGoogle(preserveGuestProgress = true): Promise<{ ok:
   return { ok: true };
 }
 
+/**
+ * Guest progress handed to the Google account across the OAuth redirect.
+ *
+ * Linking a guest to Google fails when the Google identity already belongs to
+ * another account (or manual linking is off). The fallback sign-in then lands
+ * on a different Supabase user that does not own the guest's leaderboard row,
+ * so the save looked lost. Before leaving, the guest mints a single-use link
+ * code; once signed in, the Google account claims the row with it.
+ */
+const PENDING_TRANSFER_KEY = 'glint.pending-transfer.v1';
+const PENDING_TRANSFER_TTL_MS = 5 * 60 * 1000; // matches the server's link-code expiry
+
+export interface PendingTransfer {
+  code: string;
+  name: string;
+  at: number;
+}
+
+export function savePendingTransfer(t: PendingTransfer): void {
+  try {
+    localStorage.setItem(PENDING_TRANSFER_KEY, JSON.stringify(t));
+  } catch {
+    /* storage blocked: the transfer cannot survive the redirect */
+  }
+}
+
+export function takePendingTransfer(): PendingTransfer | null {
+  try {
+    const raw = localStorage.getItem(PENDING_TRANSFER_KEY);
+    localStorage.removeItem(PENDING_TRANSFER_KEY);
+    if (!raw) return null;
+    const t = JSON.parse(raw) as Partial<PendingTransfer>;
+    if (typeof t.code !== 'string' || typeof t.name !== 'string' || typeof t.at !== 'number') return null;
+    if (Date.now() - t.at > PENDING_TRANSFER_TTL_MS) return null;
+    return { code: t.code, name: t.name, at: t.at };
+  } catch {
+    return null;
+  }
+}
+
+export function hasPendingTransfer(): boolean {
+  try {
+    return localStorage.getItem(PENDING_TRANSFER_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Reads and strips an OAuth error that Supabase put in the URL after a failed
+ * redirect (for example a Google identity that is already linked elsewhere).
+ */
+export function consumeOAuthError(): string | null {
+  if (typeof window === 'undefined') return null;
+  const url = new globalThis.URL(window.location.href);
+  const hash = new URLSearchParams(url.hash.replace(/^#/, ''));
+  const desc =
+    url.searchParams.get('error_description') ?? hash.get('error_description') ??
+    url.searchParams.get('error') ?? hash.get('error');
+  if (!desc) return null;
+  for (const k of ['error', 'error_code', 'error_description']) {
+    url.searchParams.delete(k);
+    hash.delete(k);
+  }
+  const h = hash.toString();
+  window.history.replaceState(null, '', `${url.pathname}${url.search}${h ? `#${h}` : ''}`);
+  return desc.replace(/\+/g, ' ');
+}
+
 /** Explicit sign-in to an existing Google account (does not link this guest). */
 export async function signInWithGoogle(): Promise<{ ok: boolean; message?: string }> {
   if (!cloudEnabled) return { ok: false, message: 'Cloud save is not configured.' };

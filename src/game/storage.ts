@@ -330,12 +330,14 @@ export function loadProfile(): ProfileData {
     const st = (p.stats ?? {}) as Record<string, unknown>;
 
     const profile: ProfileData = {
-      walletUpdatedAt: typeof p.walletUpdatedAt === 'number' && Number.isFinite(p.walletUpdatedAt) ? p.walletUpdatedAt : 0,
-      shards: (typeof p.shards === 'number' && p.shards >= 0 ? Math.floor(p.shards) : 0) + refund,
+      walletUpdatedAt: (typeof p.shards === 'number' && p.shards > 100000000) ? 0 : (typeof p.walletUpdatedAt === 'number' && Number.isFinite(p.walletUpdatedAt) ? p.walletUpdatedAt : 0),
+      shards: (typeof p.shards === 'number' && p.shards > 100000000) ? 0 : Math.min(100000000, (typeof p.shards === 'number' && p.shards >= 0 ? Math.floor(p.shards) : 0) + refund),
       totalShardsEarned:
-        typeof p.totalShardsEarned === 'number' && p.totalShardsEarned >= 0
-          ? Math.floor(p.totalShardsEarned)
-          : 0,
+        (typeof p.shards === 'number' && p.shards > 100000000)
+          ? 0
+          : (typeof p.totalShardsEarned === 'number' && p.totalShardsEarned >= 0
+            ? Math.min(100000000, Math.floor(p.totalShardsEarned))
+            : 0),
       unlockedFloor,
       clearedFloors,
       arrow,
@@ -674,7 +676,13 @@ export function applySave(save: CloudSave | null | undefined): void {
   const remoteWalletNewer = typeof save.walletUpdatedAt === 'number' && Number.isFinite(save.walletUpdatedAt) && save.walletUpdatedAt > p.walletUpdatedAt;
   const merged: ProfileData = {
     ...p,
-    shards: remoteWalletNewer ? Math.max(0, save.shards || 0) : p.walletUpdatedAt > 0 ? p.shards : Math.max(p.shards, typeof save.shards === 'number' ? save.shards : 0),
+    shards: (p.shards === 0 && typeof save.shards === 'number' && save.shards > 0)
+      ? save.shards
+      : remoteWalletNewer
+        ? Math.max(0, save.shards || 0)
+        : p.walletUpdatedAt > 0
+          ? p.shards
+          : Math.max(p.shards, typeof save.shards === 'number' ? save.shards : 0),
     totalShardsEarned: Math.max(
       p.totalShardsEarned,
       typeof save.totalShardsEarned === 'number' ? save.totalShardsEarned : 0,

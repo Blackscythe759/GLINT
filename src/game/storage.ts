@@ -409,32 +409,20 @@ function clampLevel(value: number | undefined, max: number): number {
   return Math.max(0, Math.min(max, Math.floor(value ?? 0)));
 }
 
-/** Shards the current upgrade levels could have cost. Used as a cross-check. */
-function spentOnUpgrades(p: ProfileData): number {
-  let spent = 0;
-  for (const u of ARROW_UPGRADES) {
-    const lv = p.arrow[u.id] || 0;
-    for (let i = 0; i < lv; i += 1) spent += upgradeCost(u, i);
-  }
-  // Level 1 of a skill/ultimate is a free boss or skin grant.
-  for (const s of SKILLS) {
-    const lv = p.skills[s.id as SkillId] || 0;
-    for (let i = 1; i < lv; i += 1) spent += upgradeCost(s, i);
-  }
-  for (const u of ULTIMATES) {
-    const lv = p.ultimates[u.id as UltimateId] || 0;
-    for (let i = 1; i < lv; i += 1) spent += upgradeCost(u, i);
-  }
-  return spent;
-}
-
-/** Catches impossible local states even before the signature check finishes. */
+/**
+ * Catches impossible local states even before the signature check finishes.
+ *
+ * Only exact invariants belong here: a failure wipes the cache, so every floor
+ * is then played on the default profile (3 lives, 3 dashes, no skills). Do not
+ * estimate upgrade spend against totalShardsEarned: accounts imported from the
+ * old cloud save legitimately own more upgrades than their recorded earnings
+ * cover. Edits are caught by the signature check and the server re-prices
+ * every purchase.
+ */
 export function serverProfileConsistent(p: ProfileData): boolean {
   const maxCleared = p.clearedFloors.length ? Math.max(...p.clearedFloors) : 0;
   if (p.unlockedFloor > Math.min(MAX_FLOOR, maxCleared + 1)) return false;
   if (p.totalShardsEarned > 100000000) return false;
-  // A small tolerance absorbs legacy imports; a free maxed save exceeds it by far.
-  if (spentOnUpgrades(p) > p.totalShardsEarned + 1000) return false;
   return true;
 }
 
